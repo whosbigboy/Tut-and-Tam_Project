@@ -4,6 +4,22 @@ services:
   postgres:
     image: postgres:16-alpine
     container_name: tutandtam-postgres
+    command:
+      - postgres
+      - -c
+      - logging_collector=on
+      - -c
+      - log_directory=/app/logs
+      - -c
+      - log_filename=database.log
+      - -c
+      - log_rotation_age=0
+      - -c
+      - log_rotation_size=0
+      - -c
+      - log_truncate_on_rotation=off
+      - -c
+      - log_file_mode=0644
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-tutandtam}
       POSTGRES_USER: ${POSTGRES_USER:-tutandtam}
@@ -11,6 +27,7 @@ services:
       TZ: UTC
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./logs:/app/logs
     ports:
       - "5433:5432"
     healthcheck:
@@ -37,9 +54,20 @@ services:
       JWT_EXPIRATION: ${JWT_EXPIRATION:-PT8H}
       BOT_URL: http://bot:8081
       BOT_SECRET: ${BOT_SECRET:-local-bot-secret}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080,http://localhost:5173}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://127.0.0.1:5173}
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+      # Необязательный ИИ-анализ. Ключи не хранятся в репозитории.
+      AI_PROVIDER: ${AI_PROVIDER:-anthropic}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-4-5}
+      ANTHROPIC_TIMEOUT: ${ANTHROPIC_TIMEOUT:-PT20S}
+      ANTHROPIC_MAX_TOKENS: ${ANTHROPIC_MAX_TOKENS:-800}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openrouter/free}
+      LOG_FILE: /app/logs/backend.log
       TZ: Europe/Moscow
+    volumes:
+      - ./logs:/app/logs
     ports:
       - "8082:8080"
     restart: unless-stopped
@@ -48,10 +76,14 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        VITE_BOT_URL: ${VITE_BOT_URL:-https://t.me/TutAndTamBot}
     container_name: tutandtam-frontend
     depends_on:
       backend:
         condition: service_started
+    volumes:
+      - ./logs:/app/logs
     ports:
       - "8080:80"
     restart: unless-stopped
@@ -62,13 +94,24 @@ services:
       dockerfile: Dockerfile
     container_name: tutandtam-mailer
     environment:
+      MAIL_MODE: ${MAIL_MODE:-}
+      MAIL_HOST: ${SMTP_HOST:-}
+      MAIL_PORT: ${SMTP_PORT:-587}
+      MAIL_USERNAME: ${SMTP_USER:-}
+      MAIL_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${SMTP_FROM:-noreply@tutandtam.ru}
+      MAIL_TLS: ${SMTP_TLS:-true}
+      MAIL_SSL: ${SMTP_SSL:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-noreply@tutandtam.ru}
       SMTP_TLS: ${SMTP_TLS:-true}
+      SMTP_SSL: ${SMTP_SSL:-}
       MAIL_TO_OVERRIDE: ${MAIL_TO_OVERRIDE:-}
+      MAIL_RETRY_ATTEMPTS: ${MAIL_RETRY_ATTEMPTS:-3}
+      MAIL_RETRY_DELAY_SECONDS: ${MAIL_RETRY_DELAY_SECONDS:-1}
       OUTBOX_PATH: /data/outbox.log
     volumes:
       - outbox:/data
@@ -90,9 +133,31 @@ services:
       API_BASE_URL: http://backend:8080
       MAILER_URL: http://mailer:8025
       BOT_WEBHOOK_PORT: 8081
+      TELEGRAM_API_IP: ${TELEGRAM_API_IP:-}
+      LOG_FILE: /app/logs/bot.log
       TZ: UTC
+    volumes:
+      - ./logs:/app/logs
     ports:
       - "8081:8081"
+    restart: unless-stopped
+
+  log-collector:
+    image: python:3.12-alpine
+    container_name: tutandtam-log-collector
+    depends_on:
+      - backend
+      - bot
+      - frontend
+      - postgres
+    volumes:
+      - ./logs:/logs
+      - ./scripts/log_collector.py:/collector.py:ro
+    environment:
+      LOG_DIR: /logs
+      LOG_SOURCES: backend.log,bot.log,frontend.log,database.log
+      ALL_LOG_FILE: all.log
+    command: ["python", "-u", "/collector.py"]
     restart: unless-stopped
 
 volumes:

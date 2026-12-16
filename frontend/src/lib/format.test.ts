@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDate, formatDateTime, formatMoney, initials, plural, toLocalInput } from "./format";
+import { formatDate, formatDateTime, formatDateTimeWithMsk, formatMoney, fromZonedLocalInput, initials, plural, toLocalInput, toZonedLocalInput } from "./format";
 
 describe("format", () => {
   it("форматирует дату в русском формате", () => {
@@ -12,6 +12,18 @@ describe("format", () => {
     const value = formatDateTime("2026-05-01T10:00:00Z");
     expect(value).toContain("01.05.2026");
     expect(value).toMatch(/\d{2}:\d{2}$/);
+  });
+
+  it("показывает время тура и время по Москве", () => {
+    const value = formatDateTimeWithMsk("2026-12-16T10:00:00Z", "Europe/Samara");
+    expect(value).toContain("16.12.2026, 14:00");
+    expect(value).toContain("16.12.2026, 13:00 МСК");
+  });
+
+  it("переводит datetime-local тура в UTC и обратно", () => {
+    const iso = fromZonedLocalInput("2026-12-25T14:00", "Asia/Barnaul");
+    expect(iso).toBe("2026-12-25T07:00:00.000Z");
+    expect(toZonedLocalInput(iso, "Asia/Barnaul")).toBe("2026-12-25T14:00");
   });
 
   it("форматирует деньги без копеек", () => {

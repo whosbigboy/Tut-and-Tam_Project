@@ -29,6 +29,18 @@ public class GroupEntity {
     @Column(name = "tours_uuid", length = 36)
     private String tourId;
 
+    @Column(name = "start_date")
+    private Instant startDate;
+
+    @Column(name = "finish_date")
+    private Instant finishDate;
+
+    @Column(name = "capacity")
+    private Integer capacity;
+
+    @Column(name = "status", length = 20)
+    private String status;
+
     public String getId() {
         return id;
     }
@@ -75,5 +87,37 @@ public class GroupEntity {
 
     public void setTourId(String tourId) {
         this.tourId = tourId;
+    }
+
+    public Instant getStartDate() {
+        return startDate;
+    }
+
+    public void setStartDate(Instant startDate) {
+        this.startDate = startDate;
+    }
+
+    public Instant getFinishDate() {
+        return finishDate;
+    }
+
+    public void setFinishDate(Instant finishDate) {
+        this.finishDate = finishDate;
+    }
+
+    public Integer getCapacity() {
+        return capacity;
+    }
+
+    public void setCapacity(Integer capacity) {
+        this.capacity = capacity;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
     }
 }

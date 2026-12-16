@@ -228,6 +228,25 @@ textarea {
   display: flex;
   align-items: center;
   gap: 10px;
+  padding: 4px 8px 4px 4px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.user-chip:hover,
+.user-chip:focus-visible {
+  border-color: var(--line);
+  background: var(--paper);
+}
+
+.user-chip__text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
 }
 
 .user-chip__name {
@@ -240,6 +259,58 @@ textarea {
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.12em;
+}
+
+/* Контекстное меню профиля (ПКМ по аватару) */
+.context-menu {
+  position: fixed;
+  z-index: 120;
+  width: 216px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  box-shadow: var(--shadow-md);
+  animation: rise 0.12s ease;
+}
+
+.context-menu__title {
+  padding: 8px 10px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.context-menu__item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  padding: 10px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.context-menu__item:hover,
+.context-menu__item:focus-visible {
+  background: var(--teal-soft);
+}
+
+.context-menu__item--danger {
+  color: var(--danger, #b3261e);
+}
+
+.context-menu__item--danger:hover,
+.context-menu__item--danger:focus-visible {
+  background: var(--danger-soft, #fdecea);
 }
 
 .avatar {
@@ -575,6 +646,39 @@ textarea {
   font-weight: 600;
 }
 
+.col-date {
+  width: 160px;
+  min-width: 150px;
+  max-width: 160px;
+  white-space: normal;
+  line-height: 1.35;
+}
+
+.table th.col-date {
+  white-space: normal;
+  line-height: 1.25;
+  vertical-align: bottom;
+  padding-right: 14px;
+}
+
+.col-tour {
+  min-width: 190px;
+}
+
+.col-group {
+  min-width: 220px;
+}
+
+.journal-date {
+  display: block;
+}
+
+.journal-date__msk {
+  display: block;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
 .table__primary {
   display: flex;
   flex-direction: column;
@@ -689,6 +793,11 @@ textarea {
   border-color: var(--teal);
   box-shadow: 0 0 0 3px rgba(29, 107, 86, 0.12);
   outline: none;
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px rgba(179, 38, 30, 0.1);
 }
 
 .input--select {
@@ -939,34 +1048,44 @@ textarea.input {
 
 .timeline__item {
   position: relative;
-  flex: 0 0 232px;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 248px;
   padding-right: 34px;
 }
 
 .timeline__item:last-child {
-  padding-right: 4px;
+  padding-right: 34px;
 }
 
+/* Пунктир идёт от правого верхнего угла карточки к верхнему углу следующей. */
 .timeline__connector {
   position: absolute;
-  top: 26px;
-  right: 6px;
-  width: 22px;
+  top: 22px;
+  right: 2px;
+  width: 30px;
   height: 2px;
   background: repeating-linear-gradient(90deg, var(--line) 0 5px, transparent 5px 9px);
 }
 
+/* Зелёный (или цветной) огонёк — слева сверху внутри карточки. */
 .timeline__dot {
-  width: 16px;
-  height: 16px;
+  position: absolute;
+  top: 15px;
+  left: 12px;
+  z-index: 2;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   border: 3px solid var(--paper);
   box-shadow: 0 0 0 2px currentColor;
-  margin: 16px 0 12px 7px;
   display: block;
 }
 
 .timeline__card {
+  position: relative;
+  width: 100%;
+  flex: 1;
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -976,6 +1095,18 @@ textarea.input {
   flex-direction: column;
   gap: 8px;
   box-shadow: var(--shadow-sm);
+}
+
+.timeline__more {
+  align-self: flex-start;
+  margin-top: -2px;
+}
+
+.event-card__fulltext {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
 }
 
 .timeline__name {
@@ -1022,7 +1153,45 @@ textarea.input {
   align-items: center;
   gap: 10px;
   margin-bottom: 6px;
+  padding-left: 22px;
   flex-wrap: wrap;
+}
+
+.timeline__desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.timeline--neutral .timeline__dot {
+  color: var(--green, #4f8a5b);
+  background: var(--green, #4f8a5b);
+}
+
+.adventure-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.adventure-add {
+  display: grid;
+  grid-template-columns: minmax(220px, 2fr) 120px 120px 120px auto;
+  gap: 10px;
+  align-items: end;
+  margin: 12px 0 18px;
+}
+
+.adventure-add__action {
+  padding-bottom: 2px;
+}
+
+@media (max-width: 1000px) {
+  .adventure-add {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 /* ============ Списки ============ */
@@ -1084,16 +1253,32 @@ textarea.input {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  /* Единая точка для солнца и концентрических окружностей */
+  --orbit-x: 72%;
+  --orbit-y: 74%;
 }
 
-.login__aside::before {
-  content: "";
+.login__orbit {
   position: absolute;
-  inset: auto -20% -30% auto;
+  left: var(--orbit-x);
+  top: var(--orbit-y);
   width: 620px;
   height: 620px;
+  transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: repeating-radial-gradient(circle, rgba(244, 237, 225, 0.14) 0 1px, transparent 1px 30px);
+  background: repeating-radial-gradient(circle at center, rgba(244, 237, 225, 0.14) 0 1px, transparent 1px 30px);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.login__sun {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f6b98b, #e2703a 70%);
+  box-shadow: 0 0 0 10px rgba(226, 112, 58, 0.18);
 }
 
 .login__brand {
@@ -1450,7 +1635,8 @@ textarea.input {
   }
 
   .timeline__dot {
-    margin: 4px 8px 10px 0;
+    top: 15px;
+    left: 12px;
   }
 
   .kv {
@@ -1461,4 +1647,117 @@ textarea.input {
   .kv dt {
     margin-top: 8px;
   }
+}
+
+/* ============ Создание договора менеджером ============ */
+.contract-create-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.contract-create-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--sand);
+  font-size: 13px;
+}
+
+.contract-create-summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--muted);
+}
+
+.contract-create-summary strong {
+  color: var(--ink);
+  text-align: right;
+  max-width: 65%;
+}
+
+.contract-create-summary__total {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-weight: 700;
+}
+
+.contract-create-summary__total strong {
+  color: var(--ink);
+}
+
+.contract-create-note {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(29, 107, 86, 0.25);
+  background: var(--teal-soft);
+  color: var(--forest);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.contract-created {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.contract-created__icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--teal-soft);
+  color: var(--teal);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.contract-created__number {
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed rgba(29, 107, 86, 0.45);
+  background: var(--teal-soft);
+}
+
+.contract-created__number > span {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.contract-created__number-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.contract-created__number-row strong {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 25px;
+  letter-spacing: 0.04em;
+  color: var(--forest);
+}
+
+.contract-created__meta {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.contract-created__meta strong {
+  color: var(--ink);
 }

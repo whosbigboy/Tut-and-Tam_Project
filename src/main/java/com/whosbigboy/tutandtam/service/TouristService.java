@@ -126,15 +126,22 @@ public class TouristService {
         return feedbackRepository.save(feedback);
     }
 
-    /** Привязка telegram chat id к туристу (вызывается ботом после входа). */
-    public void linkSocialId(String touristId, String socialId) {
+    /** Привязка Telegram chat id к туристу (вызывается ботом после входа по договору). */
+    @Transactional
+    public void linkTelegram(String touristId, Long tgId) {
+        if (tgId == null || tgId <= 0) {
+            throw new BadRequestException("Укажите Telegram ID");
+        }
         Tourist tourist = requireTourist(touristId);
-        touristRepository.findBySocialId(socialId)
+        // Чат мог быть ранее привязан к другому туристу (например, после смены username).
+        // Переносим привязку на актуального туриста, чтобы уведомления дошли до него.
+        touristRepository.findByTgId(tgId)
                 .filter(other -> !other.getId().equals(touristId))
                 .ifPresent(other -> {
-                    throw new ConflictException("Этот аккаунт соцсети уже привязан к другому туристу");
+                    other.setTgId(null);
+                    touristRepository.save(other);
                 });
-        tourist.setSocialId(socialId);
+        tourist.setTgId(tgId);
         touristRepository.save(tourist);
     }
 

@@ -1,13 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { sessionStore } from "../api/client";
-import type { LoginResponse, Role, Session } from "../types";
+import { api, sessionStore } from "../api/client";
+import type { LoginResponse, ManagerProfile, Role, Session } from "../types";
 
 interface AuthValue {
   session: Session | null;
   isAuthenticated: boolean;
   role: Role | null;
   login: (response: LoginResponse) => Session;
-  logout: () => void;
+  logout: () => Promise<void>;
+  updateProfile: (profile: ManagerProfile) => void;
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
@@ -36,9 +37,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return next;
   }, []);
 
-  const logout = useCallback(() => {
-    sessionStore.clear();
-    setSession(null);
+  const logout = useCallback(async () => {
+    try {
+      await api.logout();
+    } catch {
+      // даже если сервер недоступен, локальную сессию очищаем
+    } finally {
+      sessionStore.clear();
+      setSession(null);
+    }
+  }, []);
+
+  const updateProfile = useCallback((profile: ManagerProfile) => {
+    setSession((current) => {
+      if (!current) return current;
+      const next: Session = { ...current, fio: profile.fio };
+      sessionStore.write(next);
+      return next;
+    });
   }, []);
 
   const value = useMemo<AuthValue>(
@@ -48,8 +64,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       role: session?.role ?? null,
       login,
       logout,
+      updateProfile,
     }),
-    [session, login, logout],
+    [session, login, logout, updateProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

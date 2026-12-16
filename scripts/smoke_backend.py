@@ -74,16 +74,39 @@ status, bad, _ = call("POST", "/api/auth/manager/login",
                       body={"email": "manager@tutandtam.ru", "password": "wrong"})
 check("неверный пароль отклонён", status == 200 and bad.get("authenticated") is False, bad)
 
-status, contract, _ = call("POST", "/api/auth/tourist/contract-check", body={"contractNumber": "CN-2026-001"})
+status, groups, _ = call("GET", "/api/public/tours/00000000-0000-0000-0000-000000000101/groups?limit=10")
+open_group = next((item for item in (groups or []) if item.get("freeSeats", 0) > 0), None)
+check("есть открытая группа для заявки", status == 200 and open_group is not None, groups)
+status, created_contract, _ = call("POST", "/api/public/contracts", body={
+    "tourId": "00000000-0000-0000-0000-000000000101",
+    "touristsCount": 1,
+    "groupId": open_group["id"] if open_group else None,
+    "tourists": [{
+        "fio": "Smoke Турист",
+        "phone": "+7 (999) 000-00-01",
+        "birthdate": "1990-01-01",
+        "medicalType": 0,
+        "email": "smoke@example.com",
+        "tgUsername": "@smoke_tourist",
+    }],
+})
+check("создание договора на группу", status == 201 and bool(created_contract.get("contractNumber")), created_contract)
+contract_number = created_contract.get("contractNumber")
+contract_id = created_contract.get("id")
+status, paid, _ = call("POST", f"/api/public/contracts/{contract_id}/pay")
+check("оплата договора", status == 200 and paid.get("status") == "PAID", paid)
+
+status, contract, _ = call("POST", "/api/auth/tourist/contract-check",
+                           body={"contractNumber": contract_number, "username": "@SMOKE_TOURIST"})
 check("договор найден, участники получены", status == 200 and contract.get("found") is True
-      and len(contract.get("members", [])) >= 3, contract)
+      and len(contract.get("members", [])) >= 1, contract)
 tourist_id = contract["members"][0]["touristId"]
 
 status, missing, _ = call("POST", "/api/auth/tourist/contract-check", body={"contractNumber": "CN-0000"})
 check("неизвестный договор -> found=false", status == 200 and missing.get("found") is False, missing)
 
 status, tourist, _ = call("POST", "/api/auth/tourist/login",
-                          body={"contractNumber": "CN-2026-001", "touristId": tourist_id})
+                          body={"contractNumber": contract_number, "touristId": tourist_id})
 check("турист входит по договору", status == 200 and tourist.get("authenticated") is True, tourist)
 tourist_token = tourist.get("token")
 
@@ -171,6 +194,9 @@ check("оценка вне диапазона -> 400", status == 400, status)
 status, broadcast, _ = call("POST", "/api/guides/me/broadcast", token=guide_token,
                             body={"message": "Smoke: сбор в 9:00"})
 check("рассылка гида", status == 200 and broadcast.get("recipients", 0) >= 1, broadcast)
+
+if contract_id:
+    call("DELETE", f"/api/manager/contracts/{contract_id}", token=manager_token)
 
 print(f"\nПроверок: {checks}, провалов: {len(failures)}")
 if failures:

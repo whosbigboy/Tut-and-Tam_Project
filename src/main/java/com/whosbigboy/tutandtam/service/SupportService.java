@@ -84,17 +84,45 @@ public class SupportService {
 
     @Transactional(readOnly = true)
     public ManagerDtos.PageResponse<ManagerDtos.SupportTicketResponse> list(String status, int page, int size) {
+        return list(status, null, null, null, null, "createdAt,desc", page, size);
+    }
+
+    @Transactional(readOnly = true)
+    public ManagerDtos.PageResponse<ManagerDtos.SupportTicketResponse> list(String status, String tourId, String groupId,
+                                                                            Instant dateFrom, Instant dateTo,
+                                                                            String sort, int page, int size) {
         if (page < 0 || size < 1 || size > 100) {
             throw new com.whosbigboy.tutandtam.exception.BadRequestException(
                     "Параметры page и size некорректны: page >= 0, 1 <= size <= 100");
         }
-        PageRequest pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
-        Page<SupportTicket> result = status == null || status.isBlank()
-                ? ticketRepository.findAllByOrderByCreatedAtDesc(pageable)
-                : ticketRepository.findByStatusOrderByCreatedAtDesc(status.toUpperCase(), pageable);
+        if (dateFrom != null && dateTo != null && dateFrom.isAfter(dateTo)) {
+            throw new com.whosbigboy.tutandtam.exception.BadRequestException(
+                    "Дата начала не может быть позже даты окончания");
+        }
+        boolean asc;
+        if (sort == null || sort.isBlank() || "createdAt,desc".equalsIgnoreCase(sort)) {
+            asc = false;
+        } else if ("createdAt,asc".equalsIgnoreCase(sort)) {
+            asc = true;
+        } else {
+            throw new com.whosbigboy.tutandtam.exception.BadRequestException(
+                    "Некорректная сортировка обращений: доступны createdAt,asc и createdAt,desc");
+        }
+        String normalizedSort = asc ? "createdAt,asc" : "createdAt,desc";
+        PageRequest pageable = PageRequest.of(page, size,
+                Sort.by(asc ? Sort.Direction.ASC : Sort.Direction.DESC, "createdAt"));
+        String normalizedStatus = status == null || status.isBlank() ? "" : status.trim().toUpperCase();
+        if (!normalizedStatus.isEmpty() && !NEW.equals(normalizedStatus) && !RESOLVED.equals(normalizedStatus)) {
+            throw new com.whosbigboy.tutandtam.exception.BadRequestException(
+                    "Некорректный статус обращения: доступны NEW и RESOLVED");
+        }
+        Instant from = dateFrom != null ? dateFrom : Instant.EPOCH;
+        Instant to = dateTo != null ? dateTo : Instant.parse("9999-12-31T23:59:59Z");
+        Page<SupportTicket> result = ticketRepository.search(normalizedStatus,
+                tourId == null ? "" : tourId, groupId == null ? "" : groupId, from, to, pageable);
         return new ManagerDtos.PageResponse<>(result.getContent().stream().map(this::toResponse).toList(),
                 result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages(),
-                "createdAt,desc");
+                normalizedSort);
     }
 
     @Transactional(readOnly = true)

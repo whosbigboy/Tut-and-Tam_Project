@@ -15,7 +15,25 @@ import {
 } from "../components/ui";
 import { formatDate } from "../lib/format";
 import { useDebounced } from "../lib/useDebounced";
+import {
+  filterDigits,
+  filterPersonName,
+  formatPhone,
+  isValidEmail,
+  isValidPersonName,
+  isValidPhone,
+  normalizeEmail,
+  normalizeTelegramUsername,
+  phoneDigits,
+  telegramUsernameError,
+  todayInput,
+} from "../lib/validation";
 import type { Tourist, TouristPayload } from "../types";
+
+function displayTelegram(value: string | null | undefined): string {
+  if (!value) return "—";
+  return `@${value.replace(/^@+/, "")}`;
+}
 
 interface FormState {
   fio: string;
@@ -23,7 +41,7 @@ interface FormState {
   email: string;
   birthdate: string;
   medicalType: string;
-  socialId: string;
+  tgUsername: string;
 }
 
 const emptyForm: FormState = {
@@ -32,10 +50,28 @@ const emptyForm: FormState = {
   email: "",
   birthdate: "",
   medicalType: "0",
-  socialId: "",
+  tgUsername: "",
 };
 
-const medicalLabels = ["Не указано", "Ограничения", "Требуется контроль", "Хроническое заболевание"];
+const medicalEmptyOptions = [{ code: 0, label: "Не указано" }];
+
+function validate(form: FormState): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (!isValidPersonName(form.fio)) errors.fio = "ФИО: «Фамилия Имя Отчество», 2–50 букв, пробел, дефис или апостроф";
+  if (form.phoneNumber && !isValidPhone(form.phoneNumber)) errors.phoneNumber = "Телефон: 10 цифр после +7";
+  if (form.email && !isValidEmail(form.email)) errors.email = "Почта: name@domain.tld";
+  if (form.birthdate) {
+    const birth = new Date(form.birthdate).getTime();
+    if (Number.isNaN(birth)) errors.birthdate = "Некорректная дата";
+    else if (birth > Date.now()) errors.birthdate = "Дата не может быть в будущем";
+    else if (birth < new Date("1900-01-01").getTime()) errors.birthdate = "Дата слишком ранняя";
+  }
+  if (form.tgUsername) {
+    const usernameError = telegramUsernameError(form.tgUsername);
+    if (usernameError) errors.tgUsername = usernameError;
+  }
+  return errors;
+}
 
 export function TouristsPage() {
   const [search, setSearch] = useState("");
@@ -44,6 +80,8 @@ export function TouristsPage() {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Tourist | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [attempted, setAttempted] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Tourist | null>(null);
   const queryClient = useQueryClient();
@@ -53,22 +91,36 @@ export function TouristsPage() {
     queryKey: ["tourists", q, page],
     queryFn: () => api.tourists({ q, page, size: 12, sort: "fio,asc" }),
   });
+  const dictionaries = useQuery({
+    queryKey: ["public-dictionaries"],
+    queryFn: () => api.publicDictionaries(),
+  });
+  const medicalOptions = dictionaries.data?.medicalTypes ?? medicalEmptyOptions;
+  const medicalLabel = (code: number | null) =>
+    medicalOptions.find((option) => option.code === (code ?? 0))?.label ?? "—";
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["tourists"] });
     queryClient.invalidateQueries({ queryKey: ["dashboard"] });
   };
 
+  const errors = validate(form);
+  const showError = (field: string) => (touched[field] || attempted ? errors[field] : undefined);
+  const markTouched = (field: string) => setTouched((current) => ({ ...current, [field]: true }));
+
   const save = useMutation({
     mutationFn: async () => {
-      if (!form.fio.trim()) throw new ApiError("Укажите ФИО", 400);
+      if (Object.keys(errors).length > 0) {
+        setAttempted(true);
+        throw new ApiError("Проверьте выделенные поля", 400);
+      }
       const payload: TouristPayload = {
         fio: form.fio.trim(),
-        phoneNumber: form.phoneNumber.trim() || null,
-        email: form.email.trim() || null,
-        birthdate: form.birthdate ? new Date(form.birthdate).toISOString() : null,
+        phoneNumber: form.phoneNumber ? phoneDigits(form.phoneNumber) : null,
+        email: form.email ? normalizeEmail(form.email) : null,
+        birthdate: form.birthdate ? new Date(`${form.birthdate}T00:00:00`).toISOString() : null,
         medicalType: Number(form.medicalType),
-        socialId: form.socialId.trim() || null,
+        tgUsername: form.tgUsername ? normalizeTelegramUsername(form.tgUsername) : null,
       };
       return editing ? api.updateTourist(editing.id, payload) : api.createTourist(payload);
     },
@@ -77,6 +129,8 @@ export function TouristsPage() {
       setCreating(false);
       setEditing(null);
       setFormError(null);
+      setTouched({});
+      setAttempted(false);
       invalidate();
     },
     onError: (error) => setFormError(error instanceof ApiError ? error.message : "Не удалось сохранить"),
@@ -92,46 +146,49 @@ export function TouristsPage() {
     onError: (error) => toast.push(error instanceof ApiError ? error.message : "Не удалось удалить", "error"),
   });
 
+  const reset = () => {
+    setTouched({});
+    setAttempted(false);
+    setFormError(null);
+  };
+
   const openCreate = () => {
     setForm(emptyForm);
-    setFormError(null);
+    reset();
     setCreating(true);
   };
 
   const openEdit = (tourist: Tourist) => {
     setForm({
       fio: tourist.fio,
-      phoneNumber: tourist.phoneNumber ?? "",
+      phoneNumber: tourist.phoneNumber ? formatPhone(tourist.phoneNumber) : "",
       email: tourist.email ?? "",
       birthdate: tourist.birthdate ? tourist.birthdate.slice(0, 10) : "",
       medicalType: String(tourist.medicalType ?? 0),
-      socialId: tourist.socialId ?? "",
+      tgUsername: tourist.tgUsername ? `@${tourist.tgUsername.replace(/^@+/, "")}` : "",
     });
-    setFormError(null);
+    reset();
     setEditing(tourist);
   };
 
   const closeModal = () => {
     setCreating(false);
     setEditing(null);
-    setFormError(null);
+    reset();
   };
 
   const modalOpen = creating || editing !== null;
 
   return (
-    <Card
-      title="База туристов"
-      subtitle="Контакты приходят из договоров. Telegram-id подставляется ботом при входе."
-      actions={<Button onClick={openCreate}>Добавить туриста</Button>}
-    >
+    <Card title="База туристов" actions={<Button onClick={openCreate}>Добавить туриста</Button>}>
       <div className="toolbar">
         <TextInput
           className="input toolbar__search"
-          placeholder="Поиск по ФИО, почте или телефону…"
+          aria-label="Поиск туристов"
+          maxLength={100}
           value={search}
           onChange={(event) => {
-            setSearch(event.target.value);
+            setSearch(event.target.value.slice(0, 100));
             setPage(0);
           }}
         />
@@ -152,7 +209,7 @@ export function TouristsPage() {
                 <th>Турист</th>
                 <th>Контакты</th>
                 <th>Дата рождения</th>
-                <th>Telegram id</th>
+                <th>Telegram username</th>
                 <th>Здоровье</th>
                 <th style={{ textAlign: "right" }}>Действия</th>
               </tr>
@@ -168,19 +225,15 @@ export function TouristsPage() {
                   </td>
                   <td>
                     <div className="table__primary">
-                      <span>{tourist.phoneNumber ?? "—"}</span>
+                      <span>{tourist.phoneNumber ? formatPhone(tourist.phoneNumber) : "—"}</span>
                       <span className="table__muted">{tourist.email ?? "—"}</span>
                     </div>
                   </td>
                   <td className="table__muted">{formatDate(tourist.birthdate)}</td>
                   <td className="table__muted">
-                    {tourist.socialId ? (
-                      <span className="badge badge--green">привязан</span>
-                    ) : (
-                      <span className="badge badge--gray">нет</span>
-                    )}
+                    {displayTelegram(tourist.tgUsername)}
                   </td>
-                  <td className="table__muted">{medicalLabels[tourist.medicalType ?? 0] ?? "—"}</td>
+                  <td className="table__muted">{medicalLabel(tourist.medicalType)}</td>
                   <td>
                     <div className="table__actions">
                       <Button variant="subtle" size="sm" onClick={() => openEdit(tourist)}>
@@ -215,7 +268,7 @@ export function TouristsPage() {
               <Button variant="ghost" onClick={closeModal} disabled={save.isPending}>
                 Отмена
               </Button>
-              <Button onClick={() => save.mutate()} disabled={save.isPending}>
+              <Button onClick={() => save.mutate()} disabled={save.isPending || Object.keys(errors).length > 0}>
                 {save.isPending ? "Сохраняем…" : "Сохранить"}
               </Button>
             </>
@@ -224,34 +277,57 @@ export function TouristsPage() {
           {formError && <div className="login__error">{formError}</div>}
           <div className="form-grid">
             <div className="form-grid--full">
-              <Field label="ФИО">
+              <Field label="ФИО (Фамилия Имя Отчество)" error={showError("fio")} hint="Фамилия первой, например: Иванов Иван Сергеевич">
                 <TextInput
                   value={form.fio}
-                  onChange={(event) => setForm({ ...form, fio: event.target.value })}
-                  placeholder="Иванова Мария Сергеевна"
+                  maxLength={50}
+                  placeholder="Иванов Иван Отчество"
+                  aria-invalid={Boolean(showError("fio"))}
+                  onChange={(event) => setForm({ ...form, fio: filterPersonName(event.target.value) })}
+                  onBlur={() => markTouched("fio")}
                 />
               </Field>
             </div>
-            <Field label="Телефон">
+            <Field label="Телефон" error={showError("phoneNumber")}>
               <TextInput
+                type="tel"
+                inputMode="tel"
                 value={form.phoneNumber}
-                onChange={(event) => setForm({ ...form, phoneNumber: event.target.value })}
-                placeholder="9001112233"
-                maxLength={11}
+                maxLength={18}
+                aria-invalid={Boolean(showError("phoneNumber"))}
+                onChange={(event) => {
+                  const digits = filterDigits(event.target.value, 11);
+                  setForm({ ...form, phoneNumber: digits ? formatPhone(digits) : "" });
+                }}
+                onBlur={() => {
+                  markTouched("phoneNumber");
+                  if (form.phoneNumber) setForm({ ...form, phoneNumber: formatPhone(form.phoneNumber) });
+                }}
               />
             </Field>
-            <Field label="Почта">
+            <Field label="Почта" error={showError("email")}>
               <TextInput
                 type="email"
+                inputMode="email"
                 value={form.email}
-                onChange={(event) => setForm({ ...form, email: event.target.value })}
+                maxLength={100}
+                aria-invalid={Boolean(showError("email"))}
+                onChange={(event) => setForm({ ...form, email: event.target.value.replace(/\s+/g, "") })}
+                onBlur={() => {
+                  markTouched("email");
+                  if (form.email) setForm({ ...form, email: normalizeEmail(form.email) });
+                }}
               />
             </Field>
-            <Field label="Дата рождения">
+            <Field label="Дата рождения" error={showError("birthdate")}>
               <TextInput
                 type="date"
+                min="1900-01-01"
+                max={todayInput()}
                 value={form.birthdate}
+                aria-invalid={Boolean(showError("birthdate"))}
                 onChange={(event) => setForm({ ...form, birthdate: event.target.value })}
+                onBlur={() => markTouched("birthdate")}
               />
             </Field>
             <Field label="Уровень здоровья">
@@ -259,19 +335,24 @@ export function TouristsPage() {
                 value={form.medicalType}
                 onChange={(event) => setForm({ ...form, medicalType: event.target.value })}
               >
-                {medicalLabels.map((label, index) => (
-                  <option key={label} value={index}>
-                    {label}
+                {medicalOptions.map((option) => (
+                  <option key={option.code} value={option.code}>
+                    {option.label}
                   </option>
                 ))}
               </Select>
             </Field>
             <div className="form-grid--full">
-              <Field label="Telegram chat id" hint="Обычно заполняется ботом автоматически.">
+              <Field label="Telegram username" error={showError("tgUsername")}>
                 <TextInput
-                  value={form.socialId}
-                  onChange={(event) => setForm({ ...form, socialId: event.target.value })}
-                  placeholder="например, 123456789"
+                  value={form.tgUsername}
+                  maxLength={33}
+                  placeholder="например, @ivan_petrov"
+                  aria-invalid={Boolean(showError("tgUsername"))}
+                  onChange={(event) =>
+                    setForm({ ...form, tgUsername: event.target.value.replace(/[^A-Za-z0-9_@]/g, "").slice(0, 33) })
+                  }
+                  onBlur={() => markTouched("tgUsername")}
                 />
               </Field>
             </div>

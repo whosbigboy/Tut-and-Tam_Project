@@ -10,6 +10,7 @@ RUN mvn -B -q -DskipTests package
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 ENV JAVA_OPTS="-XX:MaxRAMPercentage=75"
+RUN mkdir -p /app/logs
 COPY --from=build /app/target/tut-and-tam-0.0.1-SNAPSHOT.jar app.jar
 EXPOSE 8080
 HEALTHCHECK --interval=15s --timeout=5s --start-period=50s --retries=10 \

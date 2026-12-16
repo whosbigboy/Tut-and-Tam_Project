@@ -42,14 +42,27 @@ public class NotificationGateway {
     public record Notification(String kind, String text, List<String> chatIds, List<String> emails, String subject) {
     }
 
+    /** Результат доставки: HTTP-принятие и фактическое число доставленных Telegram-сообщений. */
+    public record Delivery(boolean accepted, int telegram, int emails) {
+    }
+
     /**
      * @return true, если бот принял уведомление.
      */
     public boolean send(Notification notification) {
+        return sendAndReport(notification).accepted();
+    }
+
+    public Delivery sendAndReport(Notification notification) {
+        int chatCount = notification.chatIds() == null ? 0 : notification.chatIds().size();
+        int emailCount = notification.emails() == null ? 0 : notification.emails().size();
         if (!isEnabled()) {
-            log.info("Bot disabled, notification [{}] logged only: {}", notification.kind(), notification.text());
-            return false;
+            log.info("Notification [{}] bot disabled; queued in log only: chats={}, emails={}",
+                    notification.kind(), chatCount, emailCount);
+            return new Delivery(false, 0, 0);
         }
+        log.info("Notification [{}] queued for delivery: chats={}, emails={}",
+                notification.kind(), chatCount, emailCount);
         try {
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(botUrl + "/api/notify"))
@@ -60,17 +73,28 @@ public class NotificationGateway {
                     .build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() >= 200 && response.statusCode() < 300) {
-                log.info("Notification [{}] delivered to {} chat(s)", notification.kind(),
-                        notification.chatIds() == null ? 0 : notification.chatIds().size());
-                return true;
+                int telegram = numberField(response.body(), "telegram");
+                int emails = numberField(response.body(), "emails");
+                log.info("Notification [{}] delivered to {}/{} chat(s), {}/{} email(s)", notification.kind(),
+                        telegram, chatCount, emails, emailCount);
+                return new Delivery(true, telegram, emails);
             }
-            log.warn("Notification [{}] rejected by bot: {} {}", notification.kind(), response.statusCode(),
-                    response.body());
-            return false;
+            log.warn("Notification [{}] rejected by bot: status={}", notification.kind(), response.statusCode());
+            return new Delivery(false, 0, 0);
         } catch (Exception ex) {
-            log.warn("Notification [{}] failed: {}", notification.kind(), ex.getMessage());
-            return false;
+            log.warn("Notification [{}] failed: {}", notification.kind(), ex.getClass().getSimpleName());
+            return new Delivery(false, 0, 0);
         }
+    }
+
+    private int numberField(String body, String field) {
+        if (body == null) {
+            return 0;
+        }
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("\"" + field + "\"\\s*:\\s*(\\d+)")
+                .matcher(body);
+        return matcher.find() ? Integer.parseInt(matcher.group(1)) : 0;
     }
 
     private String toJson(Notification notification) {

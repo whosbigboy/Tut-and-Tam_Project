@@ -8,20 +8,26 @@ import { LoginPage } from "./pages/LoginPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { ToursPage } from "./pages/ToursPage";
 import { TimelinePage } from "./pages/TimelinePage";
+import { GroupProgramPage } from "./pages/GroupProgramPage";
 import { JournalPage } from "./pages/JournalPage";
 import { ReportsPage } from "./pages/ReportsPage";
 import { GroupsPage } from "./pages/GroupsPage";
 import { TouristsPage } from "./pages/TouristsPage";
 import { EventsPage } from "./pages/EventsPage";
 import { SupportPage } from "./pages/SupportPage";
-import { MyTripPage } from "./pages/MyTripPage";
+import { ContractsPage } from "./pages/ContractsPage";
+import { PublicLayout } from "./pages/public/PublicLayout";
+import { CatalogPage } from "./pages/public/CatalogPage";
+import { PublicTourPage } from "./pages/public/PublicTourPage";
+import { BookingPage } from "./pages/public/BookingPage";
+import { PaymentPage } from "./pages/public/PaymentPage";
+import { SuccessPage } from "./pages/public/SuccessPage";
 
-function Forbidden({ hint }: { hint: string }) {
+function Forbidden() {
   return (
     <div className="card" style={{ maxWidth: 520, margin: "40px auto", textAlign: "center" }}>
       <p className="section-title__kicker">403 · запрещено</p>
       <h2 style={{ margin: "8px 0 10px" }}>Экран недоступен для вашей роли</h2>
-      <p className="muted">{hint}</p>
       <div className="actions-row" style={{ justifyContent: "center" }}>
         <a className="btn btn--primary btn--md" href="/">
           На главную
@@ -36,10 +42,10 @@ function Protected({ children, roles }: { children: ReactNode; roles?: Role[] })
   const location = useLocation();
 
   if (!session) {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    return <Navigate to="/catalog" replace state={{ from: location.pathname }} />;
   }
   if (roles && role && !roles.includes(role)) {
-    return <Forbidden hint="Войдите под учётной записью с подходящей ролью." />;
+    return <Forbidden />;
   }
   return <>{children}</>;
 }
@@ -49,7 +55,6 @@ function NotFound() {
     <div className="card" style={{ maxWidth: 480, margin: "40px auto", textAlign: "center" }}>
       <p className="section-title__kicker">404</p>
       <h2 style={{ margin: "8px 0 10px" }}>Маршрут не найден</h2>
-      <p className="muted">Возможно, тур был удалён или ссылка устарела.</p>
     </div>
   );
 }
@@ -69,6 +74,13 @@ export default function App() {
         <ToastProvider>
         <Routes>
           <Route path="/login" element={<LoginRoute />} />
+          <Route element={<PublicLayout />}>
+            <Route path="/catalog" element={<CatalogPage />} />
+            <Route path="/catalog/:id" element={<PublicTourPage />} />
+            <Route path="/booking/:tourId" element={<BookingPage />} />
+            <Route path="/payment/:contractId" element={<PaymentPage />} />
+            <Route path="/success/:contractId" element={<SuccessPage />} />
+          </Route>
           <Route
             element={
               <Protected>
@@ -97,6 +109,14 @@ export default function App() {
               element={
                 <Protected roles={["MANAGER"]}>
                   <TimelinePage />
+                </Protected>
+              }
+            />
+            <Route
+              path="/groups/:groupId/program"
+              element={
+                <Protected roles={["MANAGER"]}>
+                  <GroupProgramPage />
                 </Protected>
               }
             />
@@ -149,10 +169,10 @@ export default function App() {
               }
             />
             <Route
-              path="/my"
+              path="/contracts"
               element={
-                <Protected roles={["GUIDE", "TOURIST"]}>
-                  <MyTripPage />
+                <Protected roles={["MANAGER"]}>
+                  <ContractsPage />
                 </Protected>
               }
             />

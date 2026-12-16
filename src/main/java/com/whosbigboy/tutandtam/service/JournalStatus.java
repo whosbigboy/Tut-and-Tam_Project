@@ -10,7 +10,7 @@ import java.time.Instant;
  */
 public enum JournalStatus {
     PLANNED(0, "В плане", "green"),
-    DONE(1, "Пройдено", "blue"),
+    DONE(1, "Выполнено", "blue"),
     MISSED(2, "Просрочено", "red"),
     CANCELLED(3, "Отменено", "gray");
 
@@ -60,8 +60,18 @@ public enum JournalStatus {
         return stored;
     }
 
-    public static String eventTypeLabel(Integer type) {
-        if (type == null) {
+    public static JournalStatus resolveGroup(com.whosbigboy.tutandtam.entity.GroupProgramItem item, Instant now) {
+        JournalStatus stored = fromCode(item.getStatus());
+        if (Boolean.TRUE.equals(item.getManualStatus())) {
+            return stored;
+        }
+        if (item.getFinishDate() != null && !item.getFinishDate().isAfter(now)) {
+            return DONE;
+        }
+        return PLANNED;
+    }
+
+    public static String eventTypeLabel(Integer type) {        if (type == null) {
             return "Другое";
         }
         return switch (type) {

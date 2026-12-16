@@ -55,7 +55,8 @@ public class GuideService {
         int count = groupSupport.memberships(group).size();
 
         List<TouristDtos.BroadcastRecipient> recipients = groupSupport.touristsOf(group).stream()
-                .map(tourist -> new TouristDtos.BroadcastRecipient(tourist.getSocialId(), tourist.getFio()))
+                .map(tourist -> new TouristDtos.BroadcastRecipient(
+                        tourist.getTgId() == null ? null : String.valueOf(tourist.getTgId()), tourist.getFio()))
                 .toList();
 
         String text = "Сообщение от гида " + guide.getFio() + ":\n" + message;

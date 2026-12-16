@@ -55,7 +55,7 @@ public class DashboardService {
         long activeTours = tourRepository.findAll().stream()
                 .filter(tour -> Boolean.TRUE.equals(tour.getActive()))
                 .count();
-        List<ManagerDtos.CurrentGroupResponse> groups = managerService.currentGroups();
+        List<ManagerDtos.CurrentGroupResponse> groups = managerService.currentGroups().stream().limit(5).toList();
         long eventsToday = journalRepository.findByStartDateBetween(dayStart, dayEnd).size();
 
         List<Feedback> feedback = feedbackRepository.findAll();
@@ -72,7 +72,7 @@ public class DashboardService {
                     return new ManagerDtos.UpcomingEvent(item.getId(), item.getTourId(),
                             tour != null ? tour.getName() : null,
                             event != null ? event.getName() : null,
-                            event != null ? event.getDatetime() : item.getStartDate(),
+                            item.getStartDate(),
                             status.color());
                 })
                 .toList();

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
@@ -6,7 +6,6 @@ import { useToast } from "../components/Toast";
 import {
   Button,
   Card,
-  ConfirmDialog,
   Field,
   Modal,
   PageState,
@@ -15,326 +14,343 @@ import {
   StatusBadge,
   TextInput,
 } from "../components/ui";
-import { formatDateTime, fromLocalInput, toLocalInput } from "../lib/format";
-import type { JournalEntry, JournalPayload } from "../types";
+import {
+  formatDateTime,
+  fromZonedLocalInput,
+  toZonedLocalInput,
+} from "../lib/format";
+import type { GroupProgramEntry } from "../types";
 
-interface FormState {
-  tourId: string;
-  eventId: string;
+interface EditState {
+  start: string;
+  finish: string;
   status: string;
-  startDate: string;
-  finishDate: string;
 }
 
-const emptyForm: FormState = { tourId: "", eventId: "", status: "0", startDate: "", finishDate: "" };
-
-const statuses = [
-  { code: "0", label: "В плане" },
-  { code: "1", label: "Пройдено" },
-  { code: "2", label: "Просрочено" },
-  { code: "3", label: "Отменено" },
-];
+function JournalDate({ value, zone }: { value: string; zone: string }) {
+  return (
+    <span className="journal-date">
+      {formatDateTime(value, zone)}
+      <br />
+      <span className="journal-date__msk">({formatDateTime(value, "Europe/Moscow")} МСК)</span>
+    </span>
+  );
+}
 
 export function JournalPage() {
-  const [tourFilter, setTourFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  const [tourId, setTourId] = useState("");
+  const [groupId, setGroupId] = useState("");
+  const [status, setStatus] = useState("0");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(0);
-  const [creating, setCreating] = useState(false);
-  const [editing, setEditing] = useState<JournalEntry | null>(null);
-  const [form, setForm] = useState<FormState>(emptyForm);
+  const [editing, setEditing] = useState<GroupProgramEntry | null>(null);
+  const [editForm, setEditForm] = useState<EditState>({ start: "", finish: "", status: "0" });
   const [formError, setFormError] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<JournalEntry | null>(null);
   const queryClient = useQueryClient();
   const toast = useToast();
 
   const toursQuery = useQuery({
-    queryKey: ["tours", "all"],
-    queryFn: () => api.tours({ size: 100, sort: "name,asc" }),
+    queryKey: ["tours", "journal-filter"],
+    queryFn: () => api.tours({ page: 0, size: 100, sort: "name,asc" }),
   });
-  const eventsQuery = useQuery({
-    queryKey: ["events", "all"],
-    queryFn: () => api.events({ size: 100, sort: "datetime,asc" }),
+  const groupsQuery = useQuery({
+    queryKey: ["groups", "journal-filter"],
+    queryFn: () => api.groups({ page: 0, size: 100, sort: "startDate,asc" }),
   });
+  const dateError = useMemo(() => {
+    if (!dateFrom && !dateTo) return null;
+    if (!dateFrom || !dateTo) return "Укажите обе даты";
+    if (dateFrom >= dateTo) return "Первая дата должна быть раньше второй";
+    return null;
+  }, [dateFrom, dateTo]);
 
-  const query = useQuery({
-    queryKey: ["journal", tourFilter, statusFilter, page],
+  const journalQuery = useQuery({
+    queryKey: ["group-program-journal", tourId, groupId, status, dateFrom, dateTo, page],
+    enabled: !dateError,
     queryFn: () =>
-      api.journal({
-        tourId: tourFilter || undefined,
-        status: statusFilter === "" ? null : Number(statusFilter),
+      api.groupProgramJournal({
+        tourId: tourId || undefined,
+        groupId: groupId || undefined,
+        status: status === "all" ? undefined : Number(status),
+        dateFrom: dateFrom ? new Date(`${dateFrom}T00:00:00`).toISOString() : undefined,
+        dateTo: dateTo ? new Date(`${dateTo}T23:59:59`).toISOString() : undefined,
         page,
         size: 12,
-        sort: "startDate,desc",
       }),
   });
 
+  const tours = toursQuery.data?.content ?? [];
+  const allGroups = groupsQuery.data?.content ?? [];
+  const groups = useMemo(
+    () => (tourId ? allGroups.filter((group) => group.tourId === tourId) : allGroups),
+    [allGroups, tourId],
+  );
+  const zoneOf = (id: string) => tours.find((tour) => tour.id === id)?.timezone || "Europe/Samara";
+  const filtersChanged = () => {
+    setPage(0);
+  };
+
   const invalidate = () => {
-    queryClient.invalidateQueries({ queryKey: ["journal"] });
-    queryClient.invalidateQueries({ queryKey: ["timeline"] });
+    queryClient.invalidateQueries({ queryKey: ["group-program-journal"] });
+    queryClient.invalidateQueries({ queryKey: ["group-program"] });
+    queryClient.invalidateQueries({ queryKey: ["group"] });
+    queryClient.invalidateQueries({ queryKey: ["groups"] });
     queryClient.invalidateQueries({ queryKey: ["dashboard"] });
   };
 
+  const openEdit = (entry: GroupProgramEntry) => {
+    const zone = zoneOf(entry.tourId);
+    setFormError(null);
+    setEditing(entry);
+    setEditForm({
+      start: toZonedLocalInput(entry.startDate, zone),
+      finish: toZonedLocalInput(entry.finishDate, zone),
+      status: String(entry.status),
+    });
+  };
+
   const save = useMutation({
-    mutationFn: async () => {
-      if (!form.tourId || !form.eventId || !form.startDate) {
-        throw new ApiError("Выберите тур, мероприятие и дату начала", 400);
+    mutationFn: (auto: boolean) => {
+      if (!editing) throw new ApiError("Нет выбранного мероприятия", 400);
+      const zone = zoneOf(editing.tourId);
+      const startDate = fromZonedLocalInput(editForm.start, zone);
+      const finishDate = fromZonedLocalInput(editForm.finish, zone);
+      if (!startDate || !finishDate) {
+        throw new ApiError("Укажите корректные дату и время начала и окончания", 400);
       }
-      const payload: JournalPayload = {
-        tourId: form.tourId,
-        eventId: form.eventId,
-        status: Number(form.status),
-        startDate: fromLocalInput(form.startDate) as string,
-        finishDate: fromLocalInput(form.finishDate),
-      };
-      if (payload.finishDate && new Date(payload.finishDate) < new Date(payload.startDate)) {
-        throw new ApiError("Дата окончания не может быть раньше начала", 400);
+      if (new Date(finishDate).getTime() < new Date(startDate).getTime()) {
+        throw new ApiError("Окончание не может быть раньше начала", 400);
       }
-      return editing ? api.updateJournal(editing.id, payload) : api.createJournal(payload);
+      return api.updateGroupProgramItem(editing.groupId, editing.id, {
+        startDate,
+        finishDate,
+        ...(auto ? { autoStatus: true } : { status: Number(editForm.status) }),
+      });
     },
     onSuccess: () => {
-      toast.push(editing ? "Запись журнала обновлена" : "Мероприятие добавлено в программу");
-      setCreating(false);
+      toast.push("Мероприятие программы группы обновлено");
       setEditing(null);
       setFormError(null);
       invalidate();
     },
-    onError: (error) =>
-      setFormError(error instanceof ApiError ? error.message : "Не удалось сохранить запись"),
+    onError: (error) => setFormError(error instanceof ApiError ? error.message : "Не удалось сохранить"),
   });
-
-  const remove = useMutation({
-    mutationFn: (id: string) => api.deleteJournal(id),
-    onSuccess: () => {
-      toast.push("Запись удалена");
-      setDeleting(null);
-      invalidate();
-    },
-    onError: (error) => toast.push(error instanceof ApiError ? error.message : "Не удалось удалить", "error"),
-  });
-
-  const openCreate = () => {
-    setForm({
-      ...emptyForm,
-      tourId: tourFilter,
-      startDate: toLocalInput(new Date().toISOString()),
-    });
-    setFormError(null);
-    setCreating(true);
-  };
-
-  const openEdit = (entry: JournalEntry) => {
-    setForm({
-      tourId: entry.tourId,
-      eventId: entry.eventId,
-      status: String(entry.status),
-      startDate: toLocalInput(entry.startDate),
-      finishDate: toLocalInput(entry.finishDate),
-    });
-    setFormError(null);
-    setEditing(entry);
-  };
-
-  const closeModal = () => {
-    setCreating(false);
-    setEditing(null);
-    setFormError(null);
-  };
-
-  const modalOpen = creating || editing !== null;
 
   return (
-    <Card
-      title="Бортовой журнал"
-      subtitle="Связь тура с мероприятиями: даты, статусы, напоминания за 30 минут."
-      actions={<Button onClick={openCreate}>Добавить в программу</Button>}
-    >
-      <div className="toolbar">
-        <Select
-          value={tourFilter}
-          onChange={(event) => {
-            setTourFilter(event.target.value);
-            setPage(0);
-          }}
-          style={{ maxWidth: 300 }}
-        >
-          <option value="">Все туры</option>
-          {toursQuery.data?.content.map((tour) => (
-            <option key={tour.id} value={tour.id}>
-              {tour.name}
-            </option>
-          ))}
-        </Select>
-        <Select
-          value={statusFilter}
-          onChange={(event) => {
-            setStatusFilter(event.target.value);
-            setPage(0);
-          }}
-          style={{ maxWidth: 190 }}
-        >
-          <option value="">Все статусы</option>
-          {statuses.map((status) => (
-            <option key={status.code} value={status.code}>
-              {status.label}
-            </option>
-          ))}
-        </Select>
-        <div className="toolbar__spacer" />
-        {tourFilter && (
-          <Link className="btn btn--subtle btn--sm" to={`/tours/${tourFilter}`}>
-            Карта приключений →
-          </Link>
-        )}
-      </div>
-
-      <PageState
-        loading={query.isLoading}
-        error={query.error ? (query.error as Error).message : null}
-        empty={!query.data || query.data.content.length === 0}
-        emptyText="Записей нет. Добавьте мероприятие в программу тура."
+    <>
+      <Card
+        title="Бортовой журнал"
+        subtitle="Все мероприятия групп всех туров. По умолчанию — «В плане», ближайшие события выше."
       >
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Мероприятие</th>
-                <th>Тур</th>
-                <th>Начало</th>
-                <th>Окончание</th>
-                <th>Статус</th>
-                <th style={{ textAlign: "right" }}>Действия</th>
-              </tr>
-            </thead>
-            <tbody>
-              {query.data?.content.map((entry) => (
-                <tr key={entry.id}>
-                  <td>
-                    <div className="table__primary">
-                      <span className="table__title">{entry.eventName ?? "Мероприятие"}</span>
-                      <span className="table__muted">{entry.eventDate ? formatDateTime(entry.eventDate) : ""}</span>
-                    </div>
-                  </td>
-                  <td className="table__muted">{entry.tourName}</td>
-                  <td>{formatDateTime(entry.startDate)}</td>
-                  <td className="table__muted">{entry.finishDate ? formatDateTime(entry.finishDate) : "—"}</td>
-                  <td>
-                    <StatusBadge color={entry.colorStatus} label={entry.statusLabel} />
-                  </td>
-                  <td>
-                    <div className="table__actions">
-                      <Button variant="subtle" size="sm" onClick={() => openEdit(entry)}>
-                        Изменить
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => setDeleting(entry)}>
-                        Удалить
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {query.data && (
-          <Pagination
-            page={query.data.page}
-            totalPages={query.data.totalPages}
-            totalElements={query.data.totalElements}
-            onPage={setPage}
+        <div className="toolbar">
+          <Select
+            aria-label="Фильтр по туру"
+            value={tourId}
+            onChange={(event) => {
+              setTourId(event.target.value);
+              setGroupId("");
+              filtersChanged();
+            }}
+            style={{ maxWidth: 240 }}
+          >
+            <option value="">Все туры</option>
+            {tours.map((tour) => (
+              <option key={tour.id} value={tour.id}>
+                {tour.name}
+              </option>
+            ))}
+          </Select>
+          <Select
+            aria-label="Фильтр по группам"
+            value={groupId}
+            onChange={(event) => {
+              setGroupId(event.target.value);
+              filtersChanged();
+            }}
+            style={{ maxWidth: 260 }}
+          >
+            <option value="">Все группы</option>
+            {groups.map((group) => (
+              <option key={group.id} value={group.id}>
+                {group.name}
+              </option>
+            ))}
+          </Select>
+          <Select
+            aria-label="Фильтр по статусу"
+            value={status}
+            onChange={(event) => {
+              setStatus(event.target.value);
+              filtersChanged();
+            }}
+            style={{ maxWidth: 190 }}
+          >
+            <option value="0">В плане</option>
+            <option value="1">Выполнено</option>
+            <option value="2">Просрочено</option>
+            <option value="3">Отменено</option>
+            <option value="all">Все статусы</option>
+          </Select>
+          <TextInput
+            className="input"
+            type="date"
+            aria-label="Первая дата периода"
+            title="Первая дата периода"
+            value={dateFrom}
+            onChange={(event) => {
+              setDateFrom(event.target.value);
+              filtersChanged();
+            }}
+            style={{ maxWidth: 155 }}
           />
-        )}
-      </PageState>
+          <TextInput
+            className="input"
+            type="date"
+            aria-label="Вторая дата периода"
+            title="Вторая дата периода"
+            value={dateTo}
+            onChange={(event) => {
+              setDateTo(event.target.value);
+              filtersChanged();
+            }}
+            style={{ maxWidth: 155 }}
+          />
+          <div className="toolbar__spacer" />
+          <span className="badge badge--neutral">
+            {journalQuery.data ? `${journalQuery.data.totalElements} записей` : "…"}
+          </span>
+        </div>
 
-      {modalOpen && (
+        <PageState
+          loading={!dateError && journalQuery.isLoading}
+          error={dateError ?? (journalQuery.error ? (journalQuery.error as Error).message : null)}
+          empty={!journalQuery.data || journalQuery.data.content.length === 0}
+          emptyText="Мероприятий по выбранным фильтрам нет."
+        >
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Мероприятие</th>
+                  <th className="col-tour">Тур</th>
+                  <th className="col-group">Группа</th>
+                  <th className="col-date">Начало (тура / МСК)</th>
+                  <th className="col-date">Окончание (тура / МСК)</th>
+                  <th>Статус</th>
+                  <th style={{ textAlign: "right" }}>Действия</th>
+                </tr>
+              </thead>
+              <tbody>
+                {journalQuery.data?.content.map((entry) => {
+                  const zone = zoneOf(entry.tourId);
+                  return (
+                    <tr key={entry.id}>
+                      <td>
+                        <div className="table__primary">
+                          <span className="table__title">{entry.eventName}</span>
+                          <span className="table__muted">
+                            День {entry.dayOffset + 1} · {entry.typeLabel}
+                            {entry.manualStatus ? " · статус вручную" : ""}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="col-tour">{entry.tourName}</td>
+                      <td className="col-group">{entry.groupName}</td>
+                      <td className="col-date table__muted">
+                        <JournalDate value={entry.startDate} zone={zone} />
+                      </td>
+                      <td className="col-date table__muted">
+                        <JournalDate value={entry.finishDate} zone={zone} />
+                      </td>
+                      <td>
+                        <StatusBadge color={entry.colorStatus} label={entry.statusLabel} />
+                      </td>
+                      <td>
+                        <div className="table__actions">
+                          <Button variant="subtle" size="sm" onClick={() => openEdit(entry)}>
+                            Изменить
+                          </Button>
+                          <Link className="btn btn--subtle btn--sm" to={`/groups/${entry.groupId}/program`}>
+                            Карта
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {journalQuery.data && (
+            <Pagination
+              page={journalQuery.data.page}
+              totalPages={journalQuery.data.totalPages}
+              totalElements={journalQuery.data.totalElements}
+              onPage={setPage}
+            />
+          )}
+        </PageState>
+      </Card>
+
+      {editing && (
         <Modal
-          title={editing ? "Изменить запись журнала" : "Новое мероприятие в программе"}
-          subtitle="Время напоминания рассчитывается от даты начала"
-          onClose={closeModal}
+          title="Редактировать программу группы"
+          subtitle={`${editing.eventName} · ${editing.groupName} · ${editing.tourName}`}
+          onClose={() => {
+            setEditing(null);
+            setFormError(null);
+          }}
           footer={
             <>
-              <Button variant="ghost" onClick={closeModal} disabled={save.isPending}>
+              <Button
+                variant="subtle"
+                onClick={() => save.mutate(true)}
+                disabled={save.isPending}
+                title="Статус будет рассчитываться автоматически по времени окончания"
+              >
+                Автостатус
+              </Button>
+              <Button variant="ghost" onClick={() => setEditing(null)} disabled={save.isPending}>
                 Отмена
               </Button>
-              <Button onClick={() => save.mutate()} disabled={save.isPending}>
+              <Button onClick={() => save.mutate(false)} disabled={save.isPending}>
                 {save.isPending ? "Сохраняем…" : "Сохранить"}
               </Button>
             </>
           }
         >
           {formError && <div className="login__error">{formError}</div>}
+          <p className="table__muted" style={{ marginTop: -6 }}>
+            Время в часовом поясе тура ({zoneOf(editing.tourId)}). День мероприятия и состав программы не
+            меняются — изменяется только расписание и статус.
+          </p>
           <div className="form-grid">
-            <div className="form-grid--full">
-              <Field label="Тур">
-                <Select value={form.tourId} onChange={(event) => setForm({ ...form, tourId: event.target.value })}>
-                  <option value="">Выберите тур</option>
-                  {toursQuery.data?.content.map((tour) => (
-                    <option key={tour.id} value={tour.id}>
-                      {tour.name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            </div>
-            <div className="form-grid--full">
-              <Field label="Мероприятие" hint="Мероприятия создаются в разделе «Мероприятия».">
-                <Select
-                  value={form.eventId}
-                  onChange={(changeEvent) => {
-                    const selectedEvent = eventsQuery.data?.content.find(
-                      (item) => item.id === changeEvent.target.value,
-                    );
-                    setForm({
-                      ...form,
-                      eventId: changeEvent.target.value,
-                      startDate: selectedEvent ? toLocalInput(selectedEvent.datetime) : form.startDate,
-                    });
-                  }}
-                >
-                  <option value="">Выберите мероприятие</option>
-                  {eventsQuery.data?.content.map((event) => (
-                    <option key={event.id} value={event.id}>
-                      {event.name} · {formatDateTime(event.datetime)}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            </div>
-            <Field label="Начало">
+            <Field label="Начало (время тура)">
               <TextInput
                 type="datetime-local"
-                value={form.startDate}
-                onChange={(event) => setForm({ ...form, startDate: event.target.value })}
+                value={editForm.start}
+                onChange={(event) => setEditForm({ ...editForm, start: event.target.value })}
               />
             </Field>
-            <Field label="Окончание" hint="Необязательно">
+            <Field label="Окончание (время тура)">
               <TextInput
                 type="datetime-local"
-                value={form.finishDate}
-                onChange={(event) => setForm({ ...form, finishDate: event.target.value })}
+                value={editForm.finish}
+                onChange={(event) => setEditForm({ ...editForm, finish: event.target.value })}
               />
             </Field>
             <Field label="Статус">
-              <Select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}>
-                {statuses.map((status) => (
-                  <option key={status.code} value={status.code}>
-                    {status.label}
-                  </option>
-                ))}
+              <Select value={editForm.status} onChange={(event) => setEditForm({ ...editForm, status: event.target.value })}>
+                <option value="0">В плане</option>
+                <option value="1">Выполнено</option>
+                <option value="2">Просрочено</option>
+                <option value="3">Отменено</option>
               </Select>
             </Field>
           </div>
         </Modal>
       )}
-
-      {deleting && (
-        <ConfirmDialog
-          title="Удалить запись журнала?"
-          text={`Мероприятие «${deleting.eventName ?? ""}» будет удалено из программы тура.`}
-          busy={remove.isPending}
-          onConfirm={() => remove.mutate(deleting.id)}
-          onClose={() => setDeleting(null)}
-        />
-      )}
-    </Card>
+    </>
   );
 }

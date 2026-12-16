@@ -7,7 +7,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import signal
+import socket
+from pathlib import Path
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
@@ -21,14 +24,60 @@ from .config import Settings
 from .notify_server import build_app
 from .session import SessionStore
 
+_log_file = Path(os.getenv("LOG_FILE", "logs/bot.log"))
+_log_file.parent.mkdir(parents=True, exist_ok=True)
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+    handlers=[
+        logging.StreamHandler(),
+        logging.FileHandler(_log_file, encoding="utf-8"),
+    ],
 )
 log = logging.getLogger("tutandtam.bot")
+log.info("Логирование бота записывается в %s", _log_file)
+
+# Docker Desktop на Windows: из контейнера доступен IPv6-адрес Telegram, но IPv6-маршрута нет,
+# а часть IPv4-адресов api.telegram.org не отвечает. Поэтому при старте выбираем первый
+# реально доступный IPv4 и подсовываем его резолверу.
+_original_getaddrinfo = socket.getaddrinfo
+_telegram_ip: str | None = None
+
+
+def _find_reachable_telegram_ip() -> str | None:
+    try:
+        infos = _original_getaddrinfo("api.telegram.org", 443, socket.AF_INET, socket.SOCK_STREAM)
+    except OSError:
+        return None
+    for info in infos:
+        ip = str(info[4][0])
+        try:
+            with socket.create_connection((ip, 443), timeout=3):
+                return ip
+        except OSError:
+            continue
+    return None
+
+
+def _ipv4_first(host, port, family=0, type=0, proto=0, flags=0):
+    infos = _original_getaddrinfo(host, port, family, type, proto, flags)
+    if _telegram_ip and host == "api.telegram.org":
+        forced = [
+            (family_, socktype, proto_, canon, (_telegram_ip, sockaddr[1]))
+            for family_, socktype, proto_, canon, sockaddr in infos
+            if family_ == socket.AF_INET
+        ]
+        if forced:
+            return forced
+    return sorted(infos, key=lambda info: 0 if info[0] == socket.AF_INET else 1)
+
+
+socket.getaddrinfo = _ipv4_first
 
 
 async def main() -> None:
+    global _telegram_ip
+
     settings = Settings.from_env()
     client = BackendClient(settings.api_base_url, settings.request_timeout)
     sessions = SessionStore()
@@ -36,6 +85,15 @@ async def main() -> None:
     bot: Bot | None = None
     dispatcher: Dispatcher | None = None
     if settings.telegram_enabled:
+        if settings.telegram_api_ip:
+            _telegram_ip = settings.telegram_api_ip
+            log.info("Telegram API: принудительный IPv4 %s", _telegram_ip)
+        else:
+            _telegram_ip = _find_reachable_telegram_ip()
+            if _telegram_ip:
+                log.info("Telegram API: используем доступный IPv4 %s", _telegram_ip)
+            else:
+                log.warning("Telegram API: доступный IPv4 не найден, используем системный DNS")
         bot = Bot(settings.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
         dispatcher = Dispatcher()
         dispatcher.include_router(handlers.router)
@@ -51,13 +109,16 @@ async def main() -> None:
 
     try:
         if dispatcher and bot:
-            await bot.set_my_commands(
-                [
-                    BotCommand(command="start", description="Главное меню"),
-                    BotCommand(command="help", description="Справка"),
-                    BotCommand(command="logout", description="Выйти из аккаунта"),
-                ]
-            )
+            try:
+                await bot.set_my_commands(
+                    [
+                        BotCommand(command="start", description="Главное меню"),
+                        BotCommand(command="help", description="Справка"),
+                        BotCommand(command="logout", description="Выйти из аккаунта"),
+                    ]
+                )
+            except Exception as exc:  # сеть может быть недоступна — бот всё равно должен работать
+                log.warning("Не удалось обновить команды бота: %s", exc)
             log.info("Бот запущен, API: %s", settings.api_base_url)
             await dispatcher.start_polling(bot, client=client, sessions=sessions)
         else:

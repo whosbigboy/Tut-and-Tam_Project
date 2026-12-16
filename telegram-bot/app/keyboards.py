@@ -9,6 +9,7 @@ def start_menu() -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     builder.button(text="🔑 Авторизация", callback_data="auth")
     builder.button(text="🗺 Посмотреть туры", callback_data="tours")
+    builder.button(text="🧑‍💼 Хочу стать менеджером", callback_data="register")
     builder.adjust(1)
     return builder.as_markup()
 
@@ -18,15 +19,6 @@ def role_menu() -> InlineKeyboardMarkup:
     builder.button(text="Я турист", callback_data="auth:tourist")
     builder.button(text="Я гид", callback_data="auth:guide")
     builder.button(text="← Назад", callback_data="start")
-    builder.adjust(1)
-    return builder.as_markup()
-
-
-def members_menu(members: list[dict]) -> InlineKeyboardMarkup:
-    builder = InlineKeyboardBuilder()
-    for member in members[:8]:
-        builder.button(text=str(member.get("fio"))[:50], callback_data=f"tourist:{member.get('touristId')}")
-    builder.button(text="← Назад", callback_data="auth")
     builder.adjust(1)
     return builder.as_markup()
 
@@ -55,3 +47,32 @@ def guide_menu() -> InlineKeyboardMarkup:
 
 def back_to_menu() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="← В меню", callback_data="menu")]])
+
+
+def tour_categories_menu() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text="🇷🇺 Россия", callback_data="tours:ru")
+    builder.button(text="🌍 Зарубежье", callback_data="tours:abroad")
+    builder.button(text="← Назад", callback_data="start")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def tours_menu(tours: list[dict], category: str) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for tour in tours:
+        title = str(tour.get("name") or "Тур").strip()
+        if len(title) > 48:
+            title = title[:47] + "…"
+        builder.button(text=title, callback_data=f"tour:{tour.get('id')}")
+    builder.button(text="← К направлениям", callback_data="tours")
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def tour_detail_menu(category: str) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text="← К списку туров", callback_data=f"tours:{category}")
+    builder.button(text="← К направлениям", callback_data="tours")
+    builder.adjust(1)
+    return builder.as_markup()

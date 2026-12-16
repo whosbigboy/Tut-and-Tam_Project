@@ -77,9 +77,9 @@ public class TouristController {
                 .toList();
     }
 
-    @PostMapping("/me/social-id")
+    @PostMapping("/me/telegram")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void linkSocialId(Authentication authentication, @Valid @RequestBody AuthDtos.SocialIdRequest request) {
-        touristService.linkSocialId(authentication.getName(), request.socialId());
+    public void linkTelegram(Authentication authentication, @Valid @RequestBody AuthDtos.TouristTelegramRequest request) {
+        touristService.linkTelegram(authentication.getName(), request.tgId());
     }
 }

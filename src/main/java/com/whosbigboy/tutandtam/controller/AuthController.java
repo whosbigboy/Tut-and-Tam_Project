@@ -3,6 +3,7 @@ package com.whosbigboy.tutandtam.controller;
 import com.whosbigboy.tutandtam.dto.AuthDtos;
 import com.whosbigboy.tutandtam.dto.ManagerDtos;
 import com.whosbigboy.tutandtam.service.AuthService;
+import com.whosbigboy.tutandtam.service.TouristTelegramService;
 import jakarta.validation.Valid;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,19 +21,32 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthService authService;
+    private final TouristTelegramService telegramService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, TouristTelegramService telegramService) {
         this.authService = authService;
+        this.telegramService = telegramService;
     }
 
     @PostMapping("/tourist/contract-check")
     public AuthDtos.ContractAuthResponse checkContract(@Valid @RequestBody AuthDtos.ContractAuthRequest request) {
-        return authService.checkContract(request.contractNumber());
+        return authService.checkContract(request.contractNumber(), request.tgId(), request.username());
     }
 
     @PostMapping("/tourist/login")
     public AuthDtos.LoginResponse touristLogin(@Valid @RequestBody AuthDtos.TouristLoginRequest request) {
         return authService.authenticateTourist(request);
+    }
+
+    @PostMapping("/tourist/telegram/start")
+    public AuthDtos.TelegramStartResponse telegramStart(@Valid @RequestBody AuthDtos.TelegramStartRequest request) {
+        return telegramService.start(request.tgId(), request.username());
+    }
+
+    @PostMapping("/tourist/telegram/delivered")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void telegramDelivered(@Valid @RequestBody AuthDtos.TelegramDeliveredRequest request) {
+        telegramService.markDelivered(request.tgId(), request.notificationIds());
     }
 
     @PostMapping("/guide/login")
@@ -43,6 +57,15 @@ public class AuthController {
     @PostMapping("/manager/login")
     public AuthDtos.LoginResponse managerLogin(@Valid @RequestBody AuthDtos.LoginRequest request) {
         return authService.authenticateManager(request.email(), request.password());
+    }
+
+    /** Закрытие сессии: JWT попадает в список отозванных и больше не принимается. */
+    @PostMapping("/logout")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void logout(
+            @org.springframework.web.bind.annotation.RequestHeader(value = "Authorization", required = false)
+            String authorization) {
+        authService.logout(authorization);
     }
 
     @GetMapping("/tours")

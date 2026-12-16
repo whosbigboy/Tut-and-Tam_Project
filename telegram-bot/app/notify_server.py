@@ -39,6 +39,7 @@ def build_app(bot: Optional[Any], bot_secret: str, mailer_url: str) -> web.Appli
         if legacy_email and str(legacy_email) not in emails:
             emails.append(str(legacy_email))
         subject = payload.get("subject") or "Уведомление «Тут-И-Там»"
+        log.info("notify accepted: kind=%s chat_recipients=%d email_recipients=%d", kind, len(chat_ids), len(emails))
 
         delivered = 0
         if bot is not None:
@@ -46,25 +47,36 @@ def build_app(bot: Optional[Any], bot_secret: str, mailer_url: str) -> web.Appli
                 try:
                     await bot.send_message(chat_id=chat_id, text=text)
                     delivered += 1
-                except Exception as error:  # noqa: BLE001 — один недоступный чат не должен ломать рассылку
-                    log.warning("Не удалось отправить сообщение в %s: %s", chat_id, error)
+                except Exception as error:  # noqa: BLE001 — один недоступный получатель не должен ломать рассылку
+                    # Не логируем chat_id и текст ошибки: они могут содержать персональные данные.
+                    log.warning("Не удалось доставить уведомление одному получателю (%s)", type(error).__name__)
         else:
-            log.info("[notify без Telegram] %s -> %s: %s", kind, chat_ids, text)
+            log.info("[notify без Telegram] %s: получателей %s", kind, len(chat_ids))
 
         mail_sent = 0
         if emails:
             try:
+                log.info("mailer request: kind=%s recipients=%d", kind, len(emails))
                 async with httpx.AsyncClient(timeout=20) as http:
                     response = await http.post(
                         f"{app['mailer_url']}/send-bulk",
                         json={"recipients": emails, "subject": subject, "text": text},
                     )
                     response.raise_for_status()
-                    mail_sent = int(response.json().get("count", len(emails)))
+                    body = response.json()
+                    mail_sent = int(body.get("count", len(emails)))
+                    failed = int(body.get("failed_count", 0))
+                    log.info(
+                        "mailer response: status=%s count=%s failed=%s transport=%s",
+                        response.status_code, mail_sent, failed, body.get("transport"),
+                    )
             except Exception as error:  # noqa: BLE001
-                log.warning("Почтовый сервис недоступен: %s", error)
+                # Не логируем адреса и тело письма; только класс и короткий текст ошибки.
+                log.warning("mailer unavailable: kind=%s error=%s: %s",
+                            kind, type(error).__name__, str(error)[:200])
 
-        log.info("notify %s: telegram=%s/%s email=%s/%s", kind, delivered, len(chat_ids), mail_sent, len(emails))
+        log.info("notify finished: kind=%s telegram=%s/%s email=%s/%s",
+                 kind, delivered, len(chat_ids), mail_sent, len(emails))
         return web.json_response(
             {"ok": True, "kind": kind, "telegram": delivered, "emails": mail_sent},
         )

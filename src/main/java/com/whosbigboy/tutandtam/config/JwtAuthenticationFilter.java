@@ -32,11 +32,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try {
                 Claims claims = jwtService.parse(header.substring(7));
                 String role = claims.get("role", String.class);
-                if (role != null && claims.getSubject() != null) {
+                String jti = claims.getId();
+                if (role != null && claims.getSubject() != null && jti != null
+                        && !jwtService.isRevoked(jti)) {
                     var authentication = new UsernamePasswordAuthenticationToken(
                             claims.getSubject(), null,
                             List.of(new SimpleGrantedAuthority("ROLE_" + role)));
                     SecurityContextHolder.getContext().setAuthentication(authentication);
+                } else {
+                    // Токен отозван при logout или не содержит jti — не аутентифицируем.
+                    SecurityContextHolder.clearContext();
                 }
             } catch (RuntimeException ignored) {
                 SecurityContextHolder.clearContext();

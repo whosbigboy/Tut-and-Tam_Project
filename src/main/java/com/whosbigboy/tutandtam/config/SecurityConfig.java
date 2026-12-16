@@ -47,7 +47,8 @@ public class SecurityConfig {
                                 writeError(response, HttpStatus.FORBIDDEN, "Недостаточно прав",
                                         request.getRequestURI())))
                 .authorizeHttpRequests(authorize -> {
-                    authorize.requestMatchers("/api/auth/**", "/swagger-ui.html", "/swagger-ui/**",
+                    authorize.requestMatchers("/api/auth/**", "/api/managers/register", "/api/public/**",
+                            "/swagger-ui.html", "/swagger-ui/**",
                             "/api-docs/**", "/actuator/health", "/actuator/health/**").permitAll();
                     if (environment.acceptsProfiles(Profiles.of("dev"))) {
                         authorize.requestMatchers("/h2-console/**").permitAll();

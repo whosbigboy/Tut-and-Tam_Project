@@ -29,8 +29,11 @@ public class Tourist {
     @Column(name = "created_at")
     private Instant createdAt;
 
-    @Column(name = "social_id", length = 100, unique = true)
-    private String socialId;
+    @Column(name = "tg_username", length = 100)
+    private String tgUsername;
+
+    @Column(name = "tg_id", unique = true)
+    private Long tgId;
 
     @Column(name = "medical_type")
     private Integer medicalType;
@@ -83,12 +86,20 @@ public class Tourist {
         this.createdAt = createdAt;
     }
 
-    public String getSocialId() {
-        return socialId;
+    public String getTgUsername() {
+        return tgUsername;
     }
 
-    public void setSocialId(String socialId) {
-        this.socialId = socialId;
+    public void setTgUsername(String tgUsername) {
+        this.tgUsername = tgUsername;
+    }
+
+    public Long getTgId() {
+        return tgId;
+    }
+
+    public void setTgId(Long tgId) {
+        this.tgId = tgId;
     }
 
     public Integer getMedicalType() {

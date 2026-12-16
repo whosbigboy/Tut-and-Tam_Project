@@ -4,13 +4,16 @@ import com.whosbigboy.tutandtam.dto.AuthDtos;
 import com.whosbigboy.tutandtam.dto.TouristDtos;
 import com.whosbigboy.tutandtam.entity.EventEntity;
 import com.whosbigboy.tutandtam.entity.GroupEntity;
+import com.whosbigboy.tutandtam.entity.Guide;
 import com.whosbigboy.tutandtam.entity.Tour;
 import com.whosbigboy.tutandtam.entity.TourJournal;
 import com.whosbigboy.tutandtam.entity.Tourist;
 import com.whosbigboy.tutandtam.entity.TouristsGroup;
 import com.whosbigboy.tutandtam.exception.NotFoundException;
 import com.whosbigboy.tutandtam.repository.EventRepository;
+import com.whosbigboy.tutandtam.repository.GroupProgramItemRepository;
 import com.whosbigboy.tutandtam.repository.GroupRepository;
+import com.whosbigboy.tutandtam.repository.GuideRepository;
 import com.whosbigboy.tutandtam.repository.TourJournalRepository;
 import com.whosbigboy.tutandtam.repository.TourRepository;
 import com.whosbigboy.tutandtam.repository.TouristRepository;
@@ -34,20 +37,26 @@ public class GroupSupport {
     private final TouristsGroupRepository touristsGroupRepository;
     private final TourRepository tourRepository;
     private final TourJournalRepository journalRepository;
+    private final GroupProgramItemRepository groupProgramRepository;
     private final EventRepository eventRepository;
+    private final GuideRepository guideRepository;
 
     public GroupSupport(GroupRepository groupRepository,
                         TouristRepository touristRepository,
                         TouristsGroupRepository touristsGroupRepository,
                         TourRepository tourRepository,
                         TourJournalRepository journalRepository,
-                        EventRepository eventRepository) {
+                        GroupProgramItemRepository groupProgramRepository,
+                        EventRepository eventRepository,
+                        GuideRepository guideRepository) {
         this.groupRepository = groupRepository;
         this.touristRepository = touristRepository;
         this.touristsGroupRepository = touristsGroupRepository;
         this.tourRepository = tourRepository;
         this.journalRepository = journalRepository;
+        this.groupProgramRepository = groupProgramRepository;
         this.eventRepository = eventRepository;
+        this.guideRepository = guideRepository;
     }
 
     public GroupEntity activeGroupForTourist(String touristId) {
@@ -90,9 +99,9 @@ public class GroupSupport {
 
     public List<String> chatIdsOf(GroupEntity group) {
         return touristsOf(group).stream()
-                .map(Tourist::getSocialId)
+                .map(Tourist::getTgId)
                 .filter(Objects::nonNull)
-                .filter(id -> !id.isBlank())
+                .map(String::valueOf)
                 .distinct()
                 .toList();
     }
@@ -120,6 +129,24 @@ public class GroupSupport {
                 .toList();
     }
 
+    /**
+     * Туристы всех групп тура (у кого заполнен social id) и гиды этих групп.
+     * Используется для уведомлений об изменениях программы.
+     */
+    public List<String> chatIdsWithGuidesOfTour(String tourId) {
+        java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
+        for (GroupEntity group : groupRepository.findByTourId(tourId)) {
+            ids.addAll(chatIdsOf(group));
+            if (group.getGuideId() != null) {
+                Guide guide = guideRepository.findById(group.getGuideId()).orElse(null);
+                if (guide != null && guide.getSocialId() != null && !guide.getSocialId().isBlank()) {
+                    ids.add(guide.getSocialId());
+                }
+            }
+        }
+        return List.copyOf(ids);
+    }
+
     public TouristDtos.GroupInfoResponse groupInfo(GroupEntity group) {
         List<AuthDtos.TouristIdentity> members = touristsOf(group).stream()
                 .map(tourist -> new AuthDtos.TouristIdentity(tourist.getId(), tourist.getFio()))
@@ -136,18 +163,34 @@ public class GroupSupport {
         Tour tour = tourRepository.findById(group.getTourId())
                 .orElseThrow(() -> new NotFoundException("Тур не найден"));
         Instant now = Instant.now();
-        List<TouristDtos.TourEventStatus> events = journalRepository
-                .findByTourIdOrderByStartDateAsc(tour.getId()).stream()
-                .map(journal -> toEventStatus(journal, now))
-                .toList();
+        List<com.whosbigboy.tutandtam.entity.GroupProgramItem> groupProgram =
+                groupProgramRepository.findByGroupIdOrderByStartDateAsc(group.getId());
+        List<TouristDtos.TourEventStatus> events;
+        if (!groupProgram.isEmpty()) {
+            events = groupProgram.stream()
+                    .map(item -> {
+                        JournalStatus status = JournalStatus.resolveGroup(item, now);
+                        return new TouristDtos.TourEventStatus(
+                                item.getEventName(), item.getStartDate(), status.code(),
+                                status.label(), status.color());
+                    })
+                    .toList();
+        } else {
+            events = journalRepository
+                    .findByTourIdOrderByStartDateAsc(tour.getId()).stream()
+                    .map(journal -> toEventStatus(journal, now))
+                    .toList();
+        }
         TouristDtos.TourEventStatus next = events.stream()
                 .filter(event -> event.eventDate() != null && event.eventDate().isAfter(now))
                 .min(Comparator.comparing(TouristDtos.TourEventStatus::eventDate))
                 .orElse(null);
         long done = events.stream().filter(event -> "blue".equals(event.colorStatus())).count();
         int progress = events.isEmpty() ? 0 : (int) Math.round(done * 100.0 / events.size());
+        Instant start = group.getStartDate() != null ? group.getStartDate() : tour.getStartDate();
+        Instant finish = group.getFinishDate() != null ? group.getFinishDate() : tour.getFinishDate();
         return new TouristDtos.TourInfoResponse(tour.getId(), tour.getName(), tour.getDescription(),
-                tour.getDirection(), tour.getActive(), tour.getStartDate(), tour.getFinishDate(),
+                tour.getDirection(), tour.getActive(), start, finish,
                 next, progress, events);
     }
 
@@ -156,7 +199,7 @@ public class GroupSupport {
         JournalStatus status = JournalStatus.resolve(journal, now);
         return new TouristDtos.TourEventStatus(
                 event != null ? event.getName() : "Мероприятие",
-                event != null ? event.getDatetime() : journal.getStartDate(),
+                journal.getStartDate(),
                 status.code(), status.label(), status.color());
     }
 }

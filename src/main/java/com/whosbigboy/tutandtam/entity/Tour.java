@@ -27,6 +27,15 @@ public class Tour {
     @Column(name = "direction", length = 100)
     private String direction;
 
+    @Column(name = "country", length = 100)
+    private String country;
+
+    @Column(name = "timezone", length = 64)
+    private String timezone;
+
+    @Column(name = "image_url", length = 500)
+    private String imageUrl;
+
     @Column(name = "price", precision = 12, scale = 2)
     private BigDecimal price;
 
@@ -39,8 +48,22 @@ public class Tour {
     @Column(name = "capacity")
     private Integer capacity;
 
+    @Column(name = "duration_days")
+    private Integer durationDays;
+
     @Column(name = "feedback_requested_at")
     private Instant feedbackRequestedAt;
+
+    @Column(name = "created_at")
+    private Instant createdAt;
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
 
     public Instant getFeedbackRequestedAt() {
         return feedbackRequestedAt;
@@ -56,6 +79,30 @@ public class Tour {
 
     public void setDirection(String direction) {
         this.direction = direction;
+    }
+
+    public String getCountry() {
+        return country;
+    }
+
+    public void setCountry(String country) {
+        this.country = country;
+    }
+
+    public String getTimezone() {
+        return timezone;
+    }
+
+    public void setTimezone(String timezone) {
+        this.timezone = timezone;
+    }
+
+    public String getImageUrl() {
+        return imageUrl;
+    }
+
+    public void setImageUrl(String imageUrl) {
+        this.imageUrl = imageUrl;
     }
 
     public BigDecimal getPrice() {
@@ -88,6 +135,14 @@ public class Tour {
 
     public void setCapacity(Integer capacity) {
         this.capacity = capacity;
+    }
+
+    public Integer getDurationDays() {
+        return durationDays;
+    }
+
+    public void setDurationDays(Integer durationDays) {
+        this.durationDays = durationDays;
     }
 
     public String getId() {

@@ -20,7 +20,9 @@ public interface TourJournalRepository extends JpaRepository<TourJournal, String
 
     boolean existsByEventId(String eventId);
 
-    boolean existsByTourIdAndEventId(String tourId, String eventId);
+    boolean existsByTourIdAndEventIdAndStartDate(String tourId, String eventId, Instant startDate);
+
+    List<TourJournal> findByEventId(String eventId);
 
     @Query("select j from TourJournal j where (:tourId = '' or j.tourId = :tourId) "
             + "and (:status is null or j.status = :status)")

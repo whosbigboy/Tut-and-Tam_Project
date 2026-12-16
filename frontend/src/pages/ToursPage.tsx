@@ -14,29 +14,47 @@ import {
   Select,
   TextInput,
 } from "../components/ui";
-import { formatDate, formatMoney, fromLocalInput, toLocalInput } from "../lib/format";
+import { formatMoney } from "../lib/format";
 import { useDebounced } from "../lib/useDebounced";
+import {
+  CAPACITY_MAX,
+  CAPACITY_MIN,
+  PRICE_MAX,
+  PRICE_MIN,
+  TRIP_MAX_DAYS,
+  filterDigits,
+  filterFreeText,
+  filterTitle,
+  formatThousands,
+  isValidTitle,
+  onlyDigits,
+  parseBoundedInt,
+} from "../lib/validation";
 import type { Tour, TourPayload } from "../types";
 
 interface FormState {
   name: string;
   direction: string;
+  country: string;
+  timezone: string;
+  imageUrl: string;
   description: string;
   price: string;
   capacity: string;
-  startDate: string;
-  finishDate: string;
+  durationDays: string;
   active: boolean;
 }
 
 const emptyForm: FormState = {
   name: "",
   direction: "",
+  country: "Россия",
+  timezone: "Europe/Samara",
+  imageUrl: "",
   description: "",
   price: "",
-  capacity: "",
-  startDate: "",
-  finishDate: "",
+  capacity: "10",
+  durationDays: "7",
   active: true,
 };
 
@@ -44,11 +62,13 @@ function toForm(tour: Tour): FormState {
   return {
     name: tour.name,
     direction: tour.direction ?? "",
+    country: tour.country ?? "Россия",
+    timezone: tour.timezone ?? "Europe/Samara",
+    imageUrl: tour.imageUrl ?? "",
     description: tour.description ?? "",
     price: tour.price === null || tour.price === undefined ? "" : String(tour.price),
-    capacity: tour.capacity === null || tour.capacity === undefined ? "" : String(tour.capacity),
-    startDate: toLocalInput(tour.startDate),
-    finishDate: toLocalInput(tour.finishDate),
+    capacity: tour.capacity === null || tour.capacity === undefined ? "10" : String(tour.capacity),
+    durationDays: tour.durationDays === null || tour.durationDays === undefined ? "7" : String(tour.durationDays),
     active: Boolean(tour.active),
   };
 }
@@ -57,49 +77,87 @@ function toPayload(form: FormState): TourPayload {
   return {
     name: form.name.trim(),
     direction: form.direction.trim() || null,
+    country: form.country.trim() || null,
+    timezone: form.timezone.trim() || null,
+    imageUrl: form.imageUrl.trim() || null,
     description: form.description.trim() || null,
-    price: form.price === "" ? null : Number(form.price),
-    capacity: form.capacity === "" ? null : Number(form.capacity),
-    startDate: fromLocalInput(form.startDate),
-    finishDate: fromLocalInput(form.finishDate),
+    price: form.price === "" ? null : Number(onlyDigits(form.price)),
+    capacity: form.capacity === "" ? null : Number(onlyDigits(form.capacity)),
+    startDate: null,
+    finishDate: null,
+    durationDays: Number(onlyDigits(form.durationDays)),
     active: form.active,
   };
+}
+
+function validate(form: FormState, _isEdit: boolean): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (!isValidTitle(form.name)) errors.name = "Название: 2–100 символов";
+  if (form.direction.trim() && !isValidTitle(form.direction)) {
+    errors.direction = "Направление: 2–100 символов";
+  }
+  if (form.country.trim() && !isValidTitle(form.country)) {
+    errors.country = "Страна: 2–100 символов";
+  }
+  if (!/^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)+$/.test(form.timezone.trim())) {
+    errors.timezone = "Часовой пояс: например Europe/Samara";
+  }
+  if (form.imageUrl.trim() && !/^https?:\/\//.test(form.imageUrl.trim())) {
+    errors.imageUrl = "Ссылка на фото: http:// или https://";
+  }
+  if (form.imageUrl.length > 500) errors.imageUrl = "Ссылка на фото: не более 500 символов";
+  if (form.price === "" || parseBoundedInt(form.price, PRICE_MIN, PRICE_MAX) === null) {
+    errors.price = `Цена: от ${PRICE_MIN} до ${PRICE_MAX} ₽`;
+  }
+  const durationValue = parseBoundedInt(form.durationDays, 1, TRIP_MAX_DAYS);
+  if (durationValue === null) errors.durationDays = `Длительность: от 1 до ${TRIP_MAX_DAYS} дней`;
+  if (form.capacity === "" || parseBoundedInt(form.capacity, CAPACITY_MIN, CAPACITY_MAX) === null) {
+    errors.capacity = `Мест: от ${CAPACITY_MIN} до ${CAPACITY_MAX}`;
+  }
+  if (form.description.length > 255) errors.description = "Описание: не более 255 символов";
+  return errors;
 }
 
 export function ToursPage() {
   const [search, setSearch] = useState("");
   const q = useDebounced(search);
   const [activeFilter, setActiveFilter] = useState<string>("");
+  const [sort, setSort] = useState<string>("createdAt,desc");
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<Tour | null>(null);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [attempted, setAttempted] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Tour | null>(null);
   const queryClient = useQueryClient();
   const toast = useToast();
 
   const query = useQuery({
-    queryKey: ["tours", q, activeFilter, page],
+    queryKey: ["tours", q, activeFilter, sort, page],
     queryFn: () =>
       api.tours({
         q,
         active: activeFilter === "" ? null : activeFilter === "true",
         page,
         size: 10,
-        sort: "startDate,desc",
+        sort,
       }),
   });
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["tours"] });
+  const errors = validate(form, editing !== null);
+  const showError = (field: string) => (touched[field] || attempted ? errors[field] : undefined);
+  const markTouched = (field: string) => setTouched((current) => ({ ...current, [field]: true }));
 
   const save = useMutation({
     mutationFn: async () => {
-      const payload = toPayload(form);
-      if (!payload.name) throw new ApiError("Укажите название тура", 400);
-      if (payload.startDate && payload.finishDate && new Date(payload.finishDate) < new Date(payload.startDate)) {
-        throw new ApiError("Дата окончания не может быть раньше даты начала", 400);
+      if (Object.keys(errors).length > 0) {
+        setAttempted(true);
+        throw new ApiError("Проверьте выделенные поля", 400);
       }
+      const payload = toPayload(form);
       return editing ? api.updateTour(editing.id, payload) : api.createTour(payload);
     },
     onSuccess: () => {
@@ -107,14 +165,12 @@ export function ToursPage() {
       setCreating(false);
       setEditing(null);
       setFormError(null);
+      setTouched({});
+      setAttempted(false);
       invalidate();
     },
     onError: (error) => {
-      if (error instanceof ApiError) {
-        setFormError(error.message);
-      } else {
-        setFormError("Не удалось сохранить тур");
-      }
+      setFormError(error instanceof ApiError ? error.message : "Не удалось сохранить тур");
     },
   });
 
@@ -134,41 +190,42 @@ export function ToursPage() {
     onError: (error) => toast.push(error instanceof ApiError ? error.message : "Ошибка отчёта", "error"),
   });
 
+  const resetFormState = () => {
+    setTouched({});
+    setAttempted(false);
+    setFormError(null);
+  };
+
   const openCreate = () => {
     setForm(emptyForm);
-    setFormError(null);
+    resetFormState();
     setCreating(true);
   };
 
   const openEdit = (tour: Tour) => {
     setForm(toForm(tour));
-    setFormError(null);
+    resetFormState();
     setEditing(tour);
   };
 
   const closeModal = () => {
     setCreating(false);
     setEditing(null);
-    setFormError(null);
+    resetFormState();
   };
 
   const modalOpen = creating || editing !== null;
 
   return (
-    <Card
-      title="Реестр экспедиций"
-      subtitle="Создавайте туры, задавайте даты и стоимость, следите за группами и программой."
-      actions={
-        <Button onClick={openCreate}>Новый тур</Button>
-      }
-    >
+    <Card title="Реестр экспедиций" actions={<Button onClick={openCreate}>Новый тур</Button>}>
       <div className="toolbar">
         <TextInput
           className="input toolbar__search"
-          placeholder="Поиск по названию или направлению…"
+          aria-label="Поиск туров"
+          maxLength={100}
           value={search}
           onChange={(event) => {
-            setSearch(event.target.value);
+            setSearch(filterTitle(event.target.value, 100));
             setPage(0);
           }}
         />
@@ -183,6 +240,20 @@ export function ToursPage() {
           <option value="">Все туры</option>
           <option value="true">Только активные</option>
           <option value="false">Архив</option>
+        </Select>
+        <Select
+          aria-label="Сортировка экспедиций"
+          value={sort}
+          onChange={(event) => {
+            setSort(event.target.value);
+            setPage(0);
+          }}
+          style={{ maxWidth: 220 }}
+        >
+          <option value="createdAt,desc">Сначала новые</option>
+          <option value="createdAt,asc">Сначала старые</option>
+          <option value="name,asc">Название: А–Я</option>
+          <option value="name,desc">Название: Я–А</option>
         </Select>
         <div className="toolbar__spacer" />
         <span className="badge badge--neutral">
@@ -202,7 +273,7 @@ export function ToursPage() {
               <tr>
                 <th>Тур</th>
                 <th>Направление</th>
-                <th>Даты</th>
+                <th>Длительность</th>
                 <th>Цена</th>
                 <th>Группы</th>
                 <th>Статус</th>
@@ -222,7 +293,7 @@ export function ToursPage() {
                   </td>
                   <td>{tour.direction ?? "—"}</td>
                   <td className="table__muted nowrap">
-                    {formatDate(tour.startDate)} — {formatDate(tour.finishDate)}
+                    {tour.durationDays ?? "—"} дн. · {tour.country ?? "Россия"}
                   </td>
                   <td className="nowrap">{formatMoney(tour.price)}</td>
                   <td>{tour.groups}</td>
@@ -234,7 +305,7 @@ export function ToursPage() {
                   <td>
                     <div className="table__actions">
                       <Link className="btn btn--subtle btn--sm" to={`/tours/${tour.id}`}>
-                        Программа
+                        Карта приключений
                       </Link>
                       <Button variant="subtle" size="sm" onClick={() => openEdit(tour)}>
                         Изменить
@@ -265,14 +336,13 @@ export function ToursPage() {
       {modalOpen && (
         <Modal
           title={editing ? "Редактировать тур" : "Новый тур"}
-          subtitle={editing ? "Изменения программы уйдут туристам в Telegram" : "Заполните параметры экспедиции"}
           onClose={closeModal}
           footer={
             <>
               <Button variant="ghost" onClick={closeModal} disabled={save.isPending}>
                 Отмена
               </Button>
-              <Button onClick={() => save.mutate()} disabled={save.isPending}>
+              <Button onClick={() => save.mutate()} disabled={save.isPending || Object.keys(errors).length > 0}>
                 {save.isPending ? "Сохраняем…" : "Сохранить"}
               </Button>
             </>
@@ -281,49 +351,81 @@ export function ToursPage() {
           {formError && <div className="login__error">{formError}</div>}
           <div className="form-grid">
             <div className="form-grid--full">
-              <Field label="Название">
+              <Field label="Название" error={showError("name")}>
                 <TextInput
                   value={form.name}
-                  onChange={(event) => setForm({ ...form, name: event.target.value })}
-                  placeholder="Алтай: тропа к Белухе"
+                  maxLength={100}
+                  aria-invalid={Boolean(showError("name"))}
+                  onChange={(event) => setForm({ ...form, name: filterTitle(event.target.value) })}
+                  onBlur={() => markTouched("name")}
                 />
               </Field>
             </div>
-            <Field label="Направление">
+            <Field label="Направление" error={showError("direction")}>
               <TextInput
                 value={form.direction}
-                onChange={(event) => setForm({ ...form, direction: event.target.value })}
-                placeholder="Горный Алтай"
+                maxLength={100}
+                aria-invalid={Boolean(showError("direction"))}
+                onChange={(event) => setForm({ ...form, direction: filterTitle(event.target.value) })}
+                onBlur={() => markTouched("direction")}
               />
             </Field>
-            <Field label="Цена, ₽">
+            <Field label="Страна" error={showError("country")}>
               <TextInput
-                type="number"
-                min={0}
-                value={form.price}
-                onChange={(event) => setForm({ ...form, price: event.target.value })}
+                value={form.country}
+                maxLength={100}
+                aria-invalid={Boolean(showError("country"))}
+                onChange={(event) => setForm({ ...form, country: filterTitle(event.target.value) })}
+                onBlur={() => markTouched("country")}
               />
             </Field>
-            <Field label="Начало">
+            <Field label="Часовой пояс (IANA)" error={showError("timezone")}>
               <TextInput
-                type="datetime-local"
-                value={form.startDate}
-                onChange={(event) => setForm({ ...form, startDate: event.target.value })}
+                value={form.timezone}
+                maxLength={64}
+                placeholder="Europe/Samara"
+                aria-invalid={Boolean(showError("timezone"))}
+                onChange={(event) => setForm({ ...form, timezone: filterFreeText(event.target.value, 64) })}
+                onBlur={() => markTouched("timezone")}
               />
             </Field>
-            <Field label="Окончание">
+            <Field label="Ссылка на фото" error={showError("imageUrl")}>
               <TextInput
-                type="datetime-local"
-                value={form.finishDate}
-                onChange={(event) => setForm({ ...form, finishDate: event.target.value })}
+                value={form.imageUrl}
+                maxLength={500}
+                placeholder="https://…"
+                aria-invalid={Boolean(showError("imageUrl"))}
+                onChange={(event) => setForm({ ...form, imageUrl: filterFreeText(event.target.value, 500) })}
+                onBlur={() => markTouched("imageUrl")}
               />
             </Field>
-            <Field label="Мест в группе">
+            <Field label="Цена, ₽" error={showError("price")}>
               <TextInput
-                type="number"
-                min={0}
+                inputMode="numeric"
+                value={formatThousands(form.price)}
+                aria-invalid={Boolean(showError("price"))}
+                onChange={(event) => setForm({ ...form, price: filterDigits(event.target.value, 8) })}
+                onBlur={() => markTouched("price")}
+              />
+            </Field>
+            <Field label="Длительность, дней" error={showError("durationDays")}>
+              <TextInput
+                inputMode="numeric"
+                value={form.durationDays}
+                maxLength={2}
+                aria-invalid={Boolean(showError("durationDays"))}
+                onChange={(event) => setForm({ ...form, durationDays: filterDigits(event.target.value, 2) })}
+                onBlur={() => markTouched("durationDays")}
+              />
+            </Field>
+            <Field label="Мест в группе по умолчанию" error={showError("capacity")}>
+              <TextInput
+                inputMode="numeric"
                 value={form.capacity}
-                onChange={(event) => setForm({ ...form, capacity: event.target.value })}
+                maxLength={2}
+                aria-invalid={Boolean(showError("capacity"))}
+                onChange={(event) => setForm({ ...form, capacity: filterDigits(event.target.value, 2) })}
+                onBlur={() => markTouched("capacity")}
               />
             </Field>
             <label className="checkbox">
@@ -335,12 +437,13 @@ export function ToursPage() {
               Тур активен
             </label>
             <div className="form-grid--full">
-              <Field label="Описание">
+              <Field label="Описание" error={showError("description")}>
                 <textarea
                   className="input"
                   value={form.description}
-                  onChange={(event) => setForm({ ...form, description: event.target.value })}
-                  placeholder="Коротко о программе и особенностях"
+                  maxLength={255}
+                  onChange={(event) => setForm({ ...form, description: filterFreeText(event.target.value, 255) })}
+                  onBlur={() => markTouched("description")}
                 />
               </Field>
             </div>

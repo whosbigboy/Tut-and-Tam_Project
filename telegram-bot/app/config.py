@@ -17,6 +17,7 @@ class Settings:
     mailer_url: str
     webhook_port: int
     request_timeout: float
+    telegram_api_ip: str
 
     @property
     def telegram_enabled(self) -> bool:
@@ -31,4 +32,5 @@ class Settings:
             mailer_url=_env("MAILER_URL", "http://mailer:8025").rstrip("/"),
             webhook_port=int(_env("BOT_WEBHOOK_PORT", "8081")),
             request_timeout=float(_env("BOT_REQUEST_TIMEOUT", "15")),
+            telegram_api_ip=_env("TELEGRAM_API_IP"),
         )

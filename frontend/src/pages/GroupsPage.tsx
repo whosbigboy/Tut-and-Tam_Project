@@ -14,8 +14,9 @@ import {
   Select,
   TextInput,
 } from "../components/ui";
-import { formatDate, initials } from "../lib/format";
+import { formatDate, formatDateTimeWithMsk, fromZonedLocalInput, initials, toZonedLocalInput } from "../lib/format";
 import { useDebounced } from "../lib/useDebounced";
+import { CAPACITY_MAX, CAPACITY_MIN, filterDigits, filterTitle, isValidTitle, parseBoundedInt } from "../lib/validation";
 import type { Group, GroupPayload } from "../types";
 
 interface FormState {
@@ -24,22 +25,45 @@ interface FormState {
   guideId: string;
   managerId: string;
   creationDatetime: string;
+  startDate: string;
+  finishDate: string;
+  capacity: string;
+  status: string;
 }
 
-const emptyForm: FormState = { name: "", tourId: "", guideId: "", managerId: "", creationDatetime: "" };
+const emptyForm: FormState = {
+  name: "",
+  tourId: "",
+  guideId: "",
+  managerId: "",
+  creationDatetime: "",
+  startDate: "",
+  finishDate: "",
+  capacity: "10",
+  status: "OPEN",
+};
 
 export function GroupsPage() {
   const [search, setSearch] = useState("");
   const q = useDebounced(search);
   const [tourFilter, setTourFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [guideFilter, setGuideFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [seatsFilter, setSeatsFilter] = useState("");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [page, setPage] = useState(0);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Group | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [attempted, setAttempted] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Group | null>(null);
   const [membersOf, setMembersOf] = useState<Group | null>(null);
   const [memberToAdd, setMemberToAdd] = useState("");
+  const [memberCount, setMemberCount] = useState("1");
   const queryClient = useQueryClient();
   const toast = useToast();
 
@@ -50,9 +74,20 @@ export function GroupsPage() {
   const guidesQuery = useQuery({ queryKey: ["guides"], queryFn: api.guides });
 
   const query = useQuery({
-    queryKey: ["groups", q, tourFilter, page],
+    queryKey: ["groups", q, tourFilter, statusFilter, guideFilter, dateFrom, dateTo, seatsFilter, sortDir, page],
     queryFn: () =>
-      api.groups({ q, tourId: tourFilter || undefined, page, size: 10, sort: "creationDatetime,desc" }),
+      api.groups({
+        q,
+        tourId: tourFilter || undefined,
+        status: statusFilter || undefined,
+        guideId: guideFilter || undefined,
+        dateFrom: dateFrom ? new Date(`${dateFrom}T00:00:00`).toISOString() : undefined,
+        dateTo: dateTo ? new Date(`${dateTo}T23:59:59`).toISOString() : undefined,
+        seats: seatsFilter || undefined,
+        page,
+        size: 10,
+        sort: `startDate,${sortDir}`,
+      }),
   });
 
   const membersQuery = useQuery({
@@ -72,15 +107,40 @@ export function GroupsPage() {
     queryClient.invalidateQueries({ queryKey: ["dashboard"] });
   };
 
+  const zoneOf = (tourId: string | null) =>
+    toursQuery.data?.content.find((tour) => tour.id === tourId)?.timezone || "Europe/Samara";
+  const formZone = zoneOf(form.tourId || null);
+
+  const formErrors: Record<string, string> = {};
+  if (!isValidTitle(form.name)) formErrors.name = "Название: 2–100 символов";
+  const capacityValue = parseBoundedInt(form.capacity, 2, 10);
+  if (capacityValue === null) formErrors.capacity = "Вместимость группы: от 2 до 10 человек";
+  const startIso = fromZonedLocalInput(form.startDate, formZone);
+  const finishIso = fromZonedLocalInput(form.finishDate, formZone);
+  if (startIso && finishIso && finishIso < startIso) {
+    formErrors.finishDate = "Окончание не может быть раньше начала";
+  }
+  if (!form.startDate && form.finishDate) formErrors.startDate = "Укажите дату начала";
+  const showNameError = () => (touched.name || attempted ? formErrors.name : undefined);
+  const showFieldError = (key: string) => (touched[key] || attempted ? formErrors[key] : undefined);
+  const memberCountValue = parseBoundedInt(memberCount, CAPACITY_MIN, CAPACITY_MAX);
+
   const save = useMutation({
     mutationFn: async () => {
-      if (!form.name.trim()) throw new ApiError("Укажите название группы", 400);
+      if (Object.keys(formErrors).length > 0) {
+        setAttempted(true);
+        throw new ApiError(Object.values(formErrors)[0] ?? "Проверьте поля формы", 400);
+      }
       const payload: GroupPayload = {
         name: form.name.trim(),
         tourId: form.tourId || null,
         guideId: form.guideId || null,
         managerId: form.managerId || null,
         creationDatetime: null,
+        startDate: fromZonedLocalInput(form.startDate, formZone),
+        finishDate: fromZonedLocalInput(form.finishDate, formZone),
+        capacity: capacityValue ?? 10,
+        status: form.status || "OPEN",
       };
       return editing ? api.updateGroup(editing.id, payload) : api.createGroup(payload);
     },
@@ -89,6 +149,8 @@ export function GroupsPage() {
       setCreating(false);
       setEditing(null);
       setFormError(null);
+      setTouched({});
+      setAttempted(false);
       invalidate();
     },
     onError: (error) => setFormError(error instanceof ApiError ? error.message : "Не удалось сохранить группу"),
@@ -105,10 +167,11 @@ export function GroupsPage() {
   });
 
   const addMember = useMutation({
-    mutationFn: () => api.addMember(membersOf!.id, memberToAdd),
+    mutationFn: () => api.addMember(membersOf!.id, memberToAdd, memberCountValue ?? 1),
     onSuccess: () => {
       toast.push("Турист добавлен в группу");
       setMemberToAdd("");
+      setMemberCount("1");
       invalidate();
     },
     onError: (error) => toast.push(error instanceof ApiError ? error.message : "Не удалось добавить", "error"),
@@ -123,9 +186,15 @@ export function GroupsPage() {
     onError: (error) => toast.push(error instanceof ApiError ? error.message : "Не удалось удалить", "error"),
   });
 
+  const reset = () => {
+    setTouched({});
+    setAttempted(false);
+    setFormError(null);
+  };
+
   const openCreate = () => {
     setForm({ ...emptyForm, tourId: tourFilter });
-    setFormError(null);
+    reset();
     setCreating(true);
   };
 
@@ -136,33 +205,34 @@ export function GroupsPage() {
       guideId: group.guideId ?? "",
       managerId: group.managerId ?? "",
       creationDatetime: "",
+      startDate: toZonedLocalInput(group.startDate, zoneOf(group.tourId)),
+      finishDate: toZonedLocalInput(group.finishDate, zoneOf(group.tourId)),
+      capacity: String(group.capacity ?? 10),
+      status: group.status || "OPEN",
     });
-    setFormError(null);
+    reset();
     setEditing(group);
   };
 
   const closeModal = () => {
     setCreating(false);
     setEditing(null);
-    setFormError(null);
+    reset();
   };
 
   const modalOpen = creating || editing !== null;
   const currentMemberIds = new Set((membersQuery.data?.content ?? []).map((member) => member.touristId));
 
   return (
-    <Card
-      title="Реестр групп"
-      subtitle="Группа связывает тур, гида и туристов. Состав редактируется отдельно."
-      actions={<Button onClick={openCreate}>Новая группа</Button>}
-    >
+    <Card title="Реестр групп" actions={<Button onClick={openCreate}>Новая группа</Button>}>
       <div className="toolbar">
         <TextInput
           className="input toolbar__search"
-          placeholder="Поиск по названию группы…"
+          aria-label="Поиск групп"
+          maxLength={100}
           value={search}
           onChange={(event) => {
-            setSearch(event.target.value);
+            setSearch(filterTitle(event.target.value, 100));
             setPage(0);
           }}
         />
@@ -181,6 +251,82 @@ export function GroupsPage() {
             </option>
           ))}
         </Select>
+        <Select
+          aria-label="Фильтр по статусу"
+          value={statusFilter}
+          onChange={(event) => {
+            setStatusFilter(event.target.value);
+            setPage(0);
+          }}
+          style={{ maxWidth: 160 }}
+        >
+          <option value="">Любой статус</option>
+          <option value="OPEN">Открыта</option>
+          <option value="CLOSED">Закрыта</option>
+          <option value="CANCELLED">Отменена</option>
+        </Select>
+        <Select
+          aria-label="Фильтр по гиду"
+          value={guideFilter}
+          onChange={(event) => {
+            setGuideFilter(event.target.value);
+            setPage(0);
+          }}
+          style={{ maxWidth: 200 }}
+        >
+          <option value="">Любой гид</option>
+          {guidesQuery.data?.map((guide) => (
+            <option key={guide.id} value={guide.id}>
+              {guide.fio}
+            </option>
+          ))}
+        </Select>
+        <Select
+          aria-label="Свободные места"
+          value={seatsFilter}
+          onChange={(event) => {
+            setSeatsFilter(event.target.value);
+            setPage(0);
+          }}
+          style={{ maxWidth: 190 }}
+        >
+          <option value="">Любые места</option>
+          <option value="free">Есть свободные места</option>
+          <option value="full">Мест нет</option>
+        </Select>
+        <TextInput
+          className="input"
+          type="date"
+          aria-label="Дата начала от"
+          value={dateFrom}
+          onChange={(event) => {
+            setDateFrom(event.target.value);
+            setPage(0);
+          }}
+          style={{ maxWidth: 155 }}
+        />
+        <TextInput
+          className="input"
+          type="date"
+          aria-label="Дата начала до"
+          value={dateTo}
+          onChange={(event) => {
+            setDateTo(event.target.value);
+            setPage(0);
+          }}
+          style={{ maxWidth: 155 }}
+        />
+        <Button
+          variant="subtle"
+          size="sm"
+          onClick={() => {
+            setSortDir((current) => (current === "asc" ? "desc" : "asc"));
+            setPage(0);
+          }}
+          title="Переключить направление сортировки по дате начала"
+        >
+          {sortDir === "asc" ? "Дата старта ↑ (ближайшие)" : "Дата старта ↓ (поздние)"}
+        </Button>
       </div>
 
       <PageState
@@ -195,9 +341,10 @@ export function GroupsPage() {
               <tr>
                 <th>Группа</th>
                 <th>Тур</th>
+                <th className="col-date">Даты (тура / МСК)</th>
                 <th>Гид</th>
-                <th>Создана</th>
-                <th>Туристов</th>
+                <th>Места</th>
+                <th>Статус</th>
                 <th style={{ textAlign: "right" }}>Действия</th>
               </tr>
             </thead>
@@ -206,17 +353,37 @@ export function GroupsPage() {
                 <tr key={group.id}>
                   <td className="table__title">{group.name}</td>
                   <td>{group.tourId ? <Link to={`/tours/${group.tourId}`}>{group.tourName}</Link> : "—"}</td>
+                  <td className="col-date table__muted">
+                    {group.startDate && group.finishDate ? (
+                      <>
+                        {formatDateTimeWithMsk(group.startDate, zoneOf(group.tourId))}
+                        <br />— {formatDateTimeWithMsk(group.finishDate, zoneOf(group.tourId))}
+                      </>
+                    ) : (
+                      <>создана {formatDate(group.creationDatetime)}</>
+                    )}
+                  </td>
                   <td className="table__muted">{group.guideName ?? "не назначен"}</td>
-                  <td className="table__muted">{formatDate(group.creationDatetime)}</td>
-                  <td>{group.participants}</td>
+                  <td className="nowrap">
+                    {group.participants}/{group.capacity ?? 10} · свободно {group.freeSeats}
+                  </td>
+                  <td>
+                    <span className={`badge ${group.status === "OPEN" ? "badge--green" : "badge--gray"}`}>
+                      {group.status === "OPEN" ? "Открыта" : group.status === "CANCELLED" ? "Отменена" : group.status === "CLOSED" ? "Закрыта" : group.status || "—"}
+                    </span>
+                  </td>
                   <td>
                     <div className="table__actions">
+                      <Link className="btn btn--subtle btn--sm" to={`/groups/${group.id}/program`}>
+                        Карта приключений
+                      </Link>
                       <Button
                         variant="subtle"
                         size="sm"
                         onClick={() => {
                           setMembersOf(group);
                           setMemberToAdd("");
+                          setMemberCount("1");
                         }}
                       >
                         Состав
@@ -253,18 +420,20 @@ export function GroupsPage() {
               <Button variant="ghost" onClick={closeModal} disabled={save.isPending}>
                 Отмена
               </Button>
-              <Button onClick={() => save.mutate()} disabled={save.isPending}>
+              <Button onClick={() => save.mutate()} disabled={save.isPending || Object.keys(formErrors).length > 0}>
                 {save.isPending ? "Сохраняем…" : "Сохранить"}
               </Button>
             </>
           }
         >
           {formError && <div className="login__error">{formError}</div>}
-          <Field label="Название группы">
+          <Field label="Название группы" error={showNameError()}>
             <TextInput
               value={form.name}
-              onChange={(event) => setForm({ ...form, name: event.target.value })}
-              placeholder="Группа «Кедр»"
+              maxLength={100}
+              aria-invalid={Boolean(showNameError())}
+              onChange={(event) => setForm({ ...form, name: filterTitle(event.target.value) })}
+              onBlur={() => setTouched((current) => ({ ...current, name: true }))}
             />
           </Field>
           <Field label="Тур">
@@ -287,13 +456,47 @@ export function GroupsPage() {
               ))}
             </Select>
           </Field>
+          <div className="form-grid">
+            <Field label={`Начало группы (время тура: ${formZone})`}>
+              <TextInput
+                type="datetime-local"
+                value={form.startDate}
+                onChange={(event) => setForm({ ...form, startDate: event.target.value })}
+              />
+            </Field>
+            <Field label={`Окончание группы (время тура: ${formZone})`} error={showFieldError("finishDate")}>
+              <TextInput
+                type="datetime-local"
+                value={form.finishDate}
+                aria-invalid={Boolean(showFieldError("finishDate"))}
+                onChange={(event) => setForm({ ...form, finishDate: event.target.value })}
+              />
+            </Field>
+            <Field label="Вместимость, человек" error={showFieldError("capacity")}>
+              <TextInput
+                inputMode="numeric"
+                value={form.capacity}
+                maxLength={2}
+                aria-invalid={Boolean(showFieldError("capacity"))}
+                onChange={(event) => setForm({ ...form, capacity: filterDigits(event.target.value, 2) })}
+                onBlur={() => setTouched((current) => ({ ...current, capacity: true }))}
+              />
+            </Field>
+            <Field label="Статус">
+              <Select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}>
+                <option value="OPEN">Открыта</option>
+                <option value="CANCELLED">Отменена</option>
+                <option value="CLOSED">Закрыта</option>
+              </Select>
+            </Field>
+          </div>
         </Modal>
       )}
 
       {membersOf && (
         <Modal
           title={`Состав · ${membersOf.name}`}
-          subtitle={membersOf.tourName ?? "Тур не привязан"}
+          subtitle={membersOf.tourName ?? undefined}
           onClose={() => setMembersOf(null)}
           wide
         >
@@ -303,6 +506,7 @@ export function GroupsPage() {
               value={memberToAdd}
               onChange={(event) => setMemberToAdd(event.target.value)}
               style={{ flex: 1 }}
+              aria-label="Турист"
             >
               <option value="">Выберите туриста</option>
               {touristsQuery.data?.content
@@ -313,9 +517,18 @@ export function GroupsPage() {
                   </option>
                 ))}
             </Select>
+            <TextInput
+              className="input"
+              inputMode="numeric"
+              aria-label="Количество туристов"
+              value={memberCount}
+              maxLength={2}
+              style={{ maxWidth: 110 }}
+              onChange={(event) => setMemberCount(filterDigits(event.target.value, 2))}
+            />
             <Button
               onClick={() => addMember.mutate()}
-              disabled={!memberToAdd || addMember.isPending}
+              disabled={!memberToAdd || memberCountValue === null || addMember.isPending}
             >
               Добавить
             </Button>
@@ -334,9 +547,7 @@ export function GroupsPage() {
                   </span>
                   <div className="list__main">
                     <p className="list__title">{member.touristFio ?? "Турист"}</p>
-                    <p className="list__meta">
-                      {member.numberOfParticipants} чел. в бронировании
-                    </p>
+                    <p className="list__meta">{member.numberOfParticipants} чел. в бронировании</p>
                   </div>
                   <Button
                     variant="ghost"

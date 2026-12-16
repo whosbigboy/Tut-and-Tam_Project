@@ -1,7 +1,11 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { api, ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { initials } from "../lib/format";
+import { filterPersonName, isValidPersonName } from "../lib/validation";
+import { Button, Field, Modal, TextInput } from "../components/ui";
+import { useToast } from "../components/Toast";
 
 const managerNav = [
   { to: "/", label: "Главная", icon: "compass", end: true },
@@ -12,6 +16,7 @@ const managerNav = [
   { to: "/tourists", label: "Туристы", icon: "person" },
   { to: "/events", label: "Мероприятия", icon: "flag" },
   { to: "/support", label: "Поддержка", icon: "lifebuoy" },
+  { to: "/contracts", label: "Договоры", icon: "report" },
 ];
 
 const roleLabel: Record<string, string> = {
@@ -29,7 +34,7 @@ const titles: Record<string, { title: string; crumb: string }> = {
   "/tourists": { title: "Туристы", crumb: "База туристов" },
   "/events": { title: "Мероприятия", crumb: "Каталог активностей" },
   "/support": { title: "Поддержка", crumb: "Обращения туристов" },
-  "/my": { title: "Моя поездка", crumb: "Личный маршрут" },
+  "/contracts": { title: "Договоры", crumb: "Заявки с публичного сайта" },
 };
 
 function Icon({ name }: { name: string }) {
@@ -95,21 +100,77 @@ function Icon({ name }: { name: string }) {
 }
 
 export function Layout() {
-  const { session, role, logout } = useAuth();
+  const { session, role, logout, updateProfile } = useAuth();
+  const toast = useToast();
   const location = useLocation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [fioDraft, setFioDraft] = useState("");
+  const [fioError, setFioError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  const isManager = role === "MANAGER";
-  const nav = isManager ? managerNav : [{ to: "/my", label: "Моя поездка", icon: "route", end: true }];
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenu(null);
+    };
+    window.addEventListener("click", close);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("click", close);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menu]);
+
+  const openMenuAt = (x: number, y: number) => {
+    const width = 216;
+    setMenu({
+      x: Math.max(8, Math.min(x, window.innerWidth - width - 8)),
+      y: Math.max(8, Math.min(y, window.innerHeight - 132)),
+    });
+  };
+
+  const openProfile = () => {
+    setMenu(null);
+    setFioDraft(session?.fio ?? "");
+    setFioError(null);
+    setProfileOpen(true);
+  };
+
+  const saveProfile = async () => {
+    const fio = fioDraft.trim().replace(/\s+/g, " ");
+    if (!isValidPersonName(fio)) {
+      setFioError("ФИО: 2–50 букв, пробел или дефис");
+      return;
+    }
+    setSaving(true);
+    setFioError(null);
+    try {
+      const updated = await api.updateProfile(fio);
+      updateProfile(updated);
+      toast.push("ФИО обновлено");
+      setProfileOpen(false);
+    } catch (caught) {
+      setFioError(caught instanceof ApiError ? caught.message : "Не удалось сохранить ФИО");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const nav = managerNav;
   const meta =
     titles[location.pathname] ??
     (location.pathname.startsWith("/tours/")
       ? { title: "Карта приключений", crumb: "Программа тура" }
       : { title: "Тут-И-Там", crumb: "Кабинет" });
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     navigate("/login", { replace: true });
   };
 
@@ -147,7 +208,7 @@ export function Layout() {
 
         <div className="sidebar__footer">
           <p className="sidebar__hint">Бот поддержки:</p>
-          <p className="sidebar__bot">@tut_i_tam_bot</p>
+          <p className="sidebar__bot">@TutAndTamBot</p>
           <p className="sidebar__copyright">ПиАПС · 2026</p>
         </div>
       </aside>
@@ -165,18 +226,91 @@ export function Layout() {
             </div>
           </div>
           <div className="topbar__right">
-            <div className="user-chip">
+            <button
+              type="button"
+              className="user-chip"
+              aria-haspopup="menu"
+              aria-expanded={Boolean(menu)}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                openMenuAt(event.clientX, event.clientY);
+              }}
+              onClick={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                openMenuAt(rect.left, rect.bottom + 6);
+              }}
+            >
               <span className="avatar">{initials(session?.fio)}</span>
-              <div>
-                <p className="user-chip__name">{session?.fio || "Пользователь"}</p>
-                <p className="user-chip__role">{role ? roleLabel[role] : ""}</p>
-              </div>
-            </div>
+              <span className="user-chip__text">
+                <span className="user-chip__name">{session?.fio || "Пользователь"}</span>
+                <span className="user-chip__role">{role ? roleLabel[role] : ""}</span>
+              </span>
+            </button>
             <button className="btn btn--ghost btn--sm" onClick={handleLogout}>
               Выйти
             </button>
           </div>
         </header>
+
+        {menu && (
+          <div
+            className="context-menu"
+            role="menu"
+            style={{ left: menu.x, top: menu.y }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <p className="context-menu__title">{session?.fio || "Менеджер"}</p>
+            <button type="button" role="menuitem" className="context-menu__item" onClick={openProfile}>
+              Изменить ФИО
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="context-menu__item context-menu__item--danger"
+              onClick={handleLogout}
+            >
+              Выйти
+            </button>
+          </div>
+        )}
+
+        {profileOpen && (
+          <Modal
+            title="Изменить ФИО"
+            onClose={() => setProfileOpen(false)}
+            footer={
+              <>
+                <Button variant="ghost" onClick={() => setProfileOpen(false)} disabled={saving}>
+                  Отмена
+                </Button>
+                <Button onClick={saveProfile} disabled={saving || !isValidPersonName(fioDraft.trim())}>
+                  {saving ? "Сохраняем…" : "Сохранить"}
+                </Button>
+              </>
+            }
+          >
+            {fioError && (
+              <div className="login__error" role="alert">
+                {fioError}
+              </div>
+            )}
+            <Field label="ФИО">
+              <TextInput
+                value={fioDraft}
+                onChange={(event) => setFioDraft(filterPersonName(event.target.value))}
+                maxLength={50}
+                autoFocus
+                aria-invalid={Boolean(fioError)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    saveProfile();
+                  }
+                }}
+              />
+            </Field>
+          </Modal>
+        )}
 
         <main className="content">
           <Outlet />

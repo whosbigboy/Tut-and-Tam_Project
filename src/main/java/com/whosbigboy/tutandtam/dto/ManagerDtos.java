@@ -75,14 +75,14 @@ public final class ManagerDtos {
             @jakarta.validation.constraints.Size(max = 11) String phoneNumber,
             @jakarta.validation.constraints.Email @jakarta.validation.constraints.Size(max = 100) String email,
             Instant createdAt,
-            @jakarta.validation.constraints.Size(max = 100) String socialId,
+            @jakarta.validation.constraints.Size(max = 100) String tgUsername,
             @jakarta.validation.constraints.Min(0) Integer medicalType
     ) {
     }
 
     public record TouristResponse(
             String id, String fio, Instant birthdate, String phoneNumber, String email,
-            Instant createdAt, String socialId, Integer medicalType
+            Instant createdAt, String tgUsername, Integer medicalType
     ) {
     }
 
@@ -93,17 +93,22 @@ public final class ManagerDtos {
             @jakarta.validation.constraints.Size(max = 255) String description,
             @jakarta.validation.constraints.NotNull Boolean active,
             @jakarta.validation.constraints.Size(max = 100) String direction,
+            @jakarta.validation.constraints.Size(max = 100) String country,
+            @jakarta.validation.constraints.Size(max = 64) String timezone,
+            @jakarta.validation.constraints.Size(max = 500) String imageUrl,
             @jakarta.validation.constraints.DecimalMin("0") BigDecimal price,
             Instant startDate,
             Instant finishDate,
-            @jakarta.validation.constraints.Min(0) Integer capacity
+            @jakarta.validation.constraints.Min(0) Integer capacity,
+            @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(60) Integer durationDays
     ) {
     }
 
     public record TourResponse(
             String id, String name, String description, Boolean active, String direction,
+            String country, String timezone, String imageUrl,
             BigDecimal price, Instant startDate, Instant finishDate, Integer capacity,
-            long groups, long events
+            Integer durationDays, long groups, long events, Instant createdAt
     ) {
     }
 
@@ -114,31 +119,102 @@ public final class ManagerDtos {
             Instant creationDatetime,
             @jakarta.validation.constraints.Size(max = 36) String managerId,
             @jakarta.validation.constraints.Size(max = 36) String guideId,
-            @jakarta.validation.constraints.Size(max = 36) String tourId
+            @jakarta.validation.constraints.Size(max = 36) String tourId,
+            Instant startDate,
+            Instant finishDate,
+            @jakarta.validation.constraints.Min(2) @jakarta.validation.constraints.Max(10) Integer capacity,
+            @jakarta.validation.constraints.Size(max = 20) String status
     ) {
     }
 
     public record GroupResponse(
             String id, String name, Instant creationDatetime, String managerId,
-            String guideId, String guideName, String tourId, String tourName, Integer participants
+            String guideId, String guideName, String tourId, String tourName, Integer participants,
+            Instant startDate, Instant finishDate, Integer capacity, String status, Integer freeSeats
+    ) {
+    }
+
+    // ---------- Программа тура (шаблон) и программа группы ----------
+
+    public record TemplateProgramRequest(
+            @jakarta.validation.constraints.Size(max = 36) String eventId,
+            @jakarta.validation.constraints.Min(0) Integer dayOffset,
+            @jakarta.validation.constraints.Min(0)
+            @jakarta.validation.constraints.Max(1439) Integer startTimeMinutes,
+            @jakarta.validation.constraints.Size(max = 100) String eventName,
+            @jakarta.validation.constraints.Min(1)
+            @jakarta.validation.constraints.Max(1440) Integer duration,
+            @jakarta.validation.constraints.Min(0)
+            @jakarta.validation.constraints.Max(4) Integer type,
+            @jakarta.validation.constraints.Min(0)
+            @jakarta.validation.constraints.Max(1439) Integer finishTimeMinutes
+    ) {
+    }
+
+    public record TemplateProgramResponse(
+            String id, String tourId, Integer dayOffset, Integer startTimeMinutes, String startTime,
+            String eventName, Integer duration, Integer type, String typeLabel,
+            String eventId, String description, Integer finishTimeMinutes, String finishTime
+    ) {
+    }
+
+    public record GroupProgramUpdateRequest(
+            @jakarta.validation.constraints.Size(max = 100) String eventName,
+            @jakarta.validation.constraints.NotNull Instant startDate,
+            Instant finishDate,
+            @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(1440) Integer duration,
+            @jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(4) Integer type,
+            @jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(4) Integer status,
+            Boolean autoStatus
+    ) {
+    }
+
+    public record GroupProgramResponse(
+            String id, String groupId, String eventName, Instant startDate, Instant finishDate,
+            Integer duration, Integer type, String typeLabel, Integer status, String statusLabel,
+            Boolean reminderSent, String eventId, String description, Integer dayOffset,
+            Boolean manualStatus
+    ) {
+    }
+
+    public record GroupProgramEntry(
+            String id, String groupId, String groupName, String tourId, String tourName,
+            String eventId, String eventName, String description, Instant startDate, Instant finishDate,
+            Integer duration, Integer type, String typeLabel, Integer dayOffset,
+            Integer status, String statusLabel, String colorStatus, Boolean manualStatus,
+            Boolean reminderSent
     ) {
     }
 
     public record GuideOption(String id, String fio, String email, String socialId) {
     }
 
+    // ---------- Профиль менеджера ----------
+
+    public record ManagerProfileResponse(String id, String fio, String email) {
+    }
+
+    public record UpdateProfileRequest(
+            @jakarta.validation.constraints.NotBlank
+            @jakarta.validation.constraints.Size(max = 100) String fio
+    ) {
+    }
+
     // ---------- Мероприятия ----------
 
     public record EventRequest(
             @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 100) String name,
-            @jakarta.validation.constraints.NotNull Instant datetime,
-            @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Min(0) Integer duration,
+            Instant datetime,
+            @jakarta.validation.constraints.Size(max = 500) String description,
+            @jakarta.validation.constraints.NotNull
+            @jakarta.validation.constraints.Min(1)
+            @jakarta.validation.constraints.Max(1440) Integer duration,
             @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Min(0) Integer type
     ) {
     }
 
     public record EventResponse(String id, String name, Instant datetime, Integer duration, Integer type,
-                                String typeLabel) {
+                                String typeLabel, String description) {
     }
 
     // ---------- Журнал ----------
@@ -177,5 +253,18 @@ public final class ManagerDtos {
             String tourId, String tourName, String managerId, String managerEmail,
             String message, String status, Instant createdAt, Instant resolvedAt
     ) {
+    }
+
+    // ---------- Диагностика почты ----------
+
+    public record MailTestRequest(
+            @jakarta.validation.constraints.NotBlank(message = "Укажите email")
+            @jakarta.validation.constraints.Email(message = "Укажите корректный email")
+            @jakarta.validation.constraints.Size(max = 100, message = "Email слишком длинный")
+            String to
+    ) {
+    }
+
+    public record MailTestResponse(boolean accepted, int telegram, int emails) {
     }
 }

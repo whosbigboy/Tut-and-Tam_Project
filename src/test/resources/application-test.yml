@@ -21,6 +21,8 @@ app:
     interval-ms: 3600000
 
 logging:
+  file:
+    name: target/backend-test.log
   level:
     root: WARN
     com.whosbigboy.tutandtam: INFO

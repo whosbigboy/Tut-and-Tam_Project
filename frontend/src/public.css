@@ -1,0 +1,1032 @@
+/* ============ Публичный сайт туров ============ */
+.public-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(circle at 10% -10%, rgba(201, 162, 39, 0.16), transparent 42%),
+    radial-gradient(circle at 100% 0%, rgba(29, 107, 86, 0.12), transparent 38%),
+    var(--sand);
+}
+
+.public-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 16px clamp(20px, 4vw, 56px);
+  background: rgba(255, 250, 242, 0.92);
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(12px);
+}
+
+.public-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.public-brand span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.public-brand strong {
+  font-family: var(--display);
+  font-size: 19px;
+}
+
+.public-brand small {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.public-nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 2vw, 28px);
+  font-size: 14px;
+}
+
+.public-nav a {
+  color: var(--ink);
+  text-decoration: none;
+  padding: 6px 0;
+  border-bottom: 2px solid transparent;
+}
+
+.public-nav a:hover,
+.public-nav a.is-active {
+  color: var(--teal);
+  border-bottom-color: var(--teal);
+}
+
+.public-nav__manager {
+  padding: 9px 14px !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 999px;
+  color: var(--teal) !important;
+}
+
+.public-main {
+  flex: 1;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: clamp(26px, 4vw, 48px) clamp(18px, 4vw, 40px) 64px;
+}
+
+.public-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 22px clamp(20px, 4vw, 56px);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.public-page {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.public-kicker {
+  margin: 0;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.public-muted {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.public-breadcrumbs {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.public-breadcrumbs a {
+  color: var(--teal);
+  text-decoration: none;
+}
+
+.catalog-hero {
+  max-width: 720px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.catalog-hero h1,
+.tour-detail h1,
+.booking-form h1,
+.payment-card h1,
+.success-card h1 {
+  font-size: clamp(30px, 4vw, 48px);
+  line-height: 1.05;
+}
+
+.catalog-hero__lead {
+  max-width: 620px;
+  color: var(--muted);
+  font-size: 16px;
+}
+
+.catalog-filters {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 0.8fr 1fr;
+  gap: 14px;
+  padding: 18px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.pub-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.pub-field > span {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.pub-input {
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+
+.pub-input:focus {
+  outline: 2px solid rgba(29, 107, 86, 0.35);
+  border-color: var(--teal);
+}
+
+.pub-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.pub-stepper {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) 42px;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.pub-stepper__button {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pub-stepper__button:hover:not(:disabled) {
+  border-color: var(--teal);
+  color: var(--teal);
+}
+
+.pub-stepper__button:focus-visible {
+  outline: 2px solid rgba(29, 107, 86, 0.35);
+  outline-offset: 2px;
+}
+
+.pub-stepper__button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.pub-stepper__input {
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.pub-stepper__input::-webkit-outer-spin-button,
+.pub-stepper__input::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
+.pub-error {
+  color: var(--danger);
+  font-size: 12px;
+  font-style: normal;
+}
+
+.pub-hint {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.pub-alert {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #fdecea;
+  border: 1px solid #f2c2bd;
+  color: var(--danger);
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+
+.tour-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(285px, 1fr));
+  gap: 22px;
+}
+
+.tour-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.tour-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-md);
+}
+
+.tour-card__media {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 10;
+  background: linear-gradient(135deg, #2f5d50, #b7c7a8 60%, #e7d5aa);
+  overflow: hidden;
+}
+
+.tour-card__media img,
+.tour-detail__media img,
+.booking-summary__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.tour-card__badge {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: rgba(11, 42, 35, 0.82);
+  color: #fff;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.tour-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px;
+  flex: 1;
+}
+
+.tour-card__direction {
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.tour-card h2 {
+  font-size: 21px;
+  line-height: 1.2;
+}
+
+.tour-card h2 a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.tour-card__description {
+  color: var(--muted);
+  font-size: 13.5px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.tour-card__dates {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.tour-card__footer {
+  margin-top: auto;
+  padding-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tour-card__price {
+  font-family: var(--display);
+  font-size: 21px;
+  font-weight: 600;
+}
+
+.tour-card__per {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.tour-card__seats {
+  color: var(--teal);
+  font-size: 12px;
+}
+
+.tour-card__seats.is-empty,
+.tour-facts .is-empty {
+  color: var(--danger);
+}
+
+.public-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 42px 20px;
+  color: var(--muted);
+  text-align: center;
+  background: var(--paper);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+}
+
+.public-state--error {
+  color: var(--danger);
+}
+
+/* ---------- Страница тура ---------- */
+.tour-detail__hero {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: clamp(22px, 4vw, 42px);
+  align-items: stretch;
+}
+
+.tour-detail__media {
+  min-height: 360px;
+  max-height: 520px;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: linear-gradient(135deg, #2f5d50, #b7c7a8 60%, #e7d5aa);
+  box-shadow: var(--shadow-md);
+}
+
+.tour-detail__summary {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tour-detail__lead {
+  color: var(--muted);
+  font-size: 16px;
+}
+
+.tour-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 0;
+}
+
+.tour-facts div {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 250, 242, 0.7);
+}
+
+.tour-facts dt {
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tour-facts dd {
+  margin: 4px 0 0;
+  font-weight: 600;
+}
+
+.tour-detail__actions,
+.booking-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.tour-detail__grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 22px;
+  align-items: start;
+}
+
+.public-panel {
+  padding: clamp(18px, 3vw, 28px);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.public-panel h2 {
+  font-size: 22px;
+  margin-bottom: 14px;
+}
+
+.program-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.program-list li {
+  display: flex;
+  gap: 14px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.program-list li:last-child {
+  border-bottom: none;
+}
+
+.program-list__index {
+  font-family: var(--display);
+  color: var(--accent);
+  font-size: 15px;
+  min-width: 26px;
+}
+
+.program-list__name {
+  font-weight: 600;
+}
+
+.included-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.included-list li {
+  position: relative;
+  padding-left: 24px;
+}
+
+.included-list li::before {
+  content: "✓";
+  position: absolute;
+  left: 0;
+  color: var(--teal);
+  font-weight: 700;
+}
+
+/* ---------- Заявка ---------- */
+.booking-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 24px;
+  align-items: start;
+}
+
+.booking-form form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.booking-tourists {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.booking-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  padding: 15px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+}
+
+.booking-total strong {
+  font-family: var(--display);
+  font-size: 26px;
+}
+
+.booking-summary {
+  position: sticky;
+  top: 94px;
+}
+
+.booking-summary__media {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 12px;
+  overflow: hidden;
+  margin-bottom: 16px;
+  background: linear-gradient(135deg, #2f5d50, #b7c7a8 60%, #e7d5aa);
+}
+
+.summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 16px;
+}
+
+.summary-list div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 14px;
+}
+
+.summary-list dt {
+  color: var(--muted);
+}
+
+.summary-list dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+.summary-list__total {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+}
+
+.summary-list__total dd {
+  font-family: var(--display);
+  font-size: 20px;
+}
+
+/* ---------- Оплата и успех ---------- */
+.payment-page,
+.success-page {
+  align-items: center;
+}
+
+.payment-card,
+.success-card {
+  width: min(640px, 100%);
+  padding: clamp(24px, 4vw, 40px);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.payment-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  padding: 16px;
+  background: rgba(227, 239, 232, 0.55);
+  border-radius: 12px;
+}
+
+.payment-summary div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.payment-summary span {
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.payment-summary strong {
+  font-size: 16px;
+}
+
+.payment-summary__total strong {
+  font-family: var(--display);
+  font-size: 21px;
+}
+
+.payment-card h2 {
+  font-size: 18px;
+}
+
+.payment-tourists {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.payment-tourists span {
+  color: var(--muted);
+}
+
+.payment-note {
+  font-size: 12px;
+}
+
+.success-card {
+  text-align: center;
+  align-items: center;
+}
+
+.success-card__icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--teal-soft);
+  color: var(--teal);
+  font-size: 30px;
+}
+
+.success-card__lead {
+  max-width: 460px;
+  color: var(--muted);
+}
+
+.success-number {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px;
+  border: 1px dashed var(--teal);
+  border-radius: 12px;
+  background: rgba(227, 239, 232, 0.4);
+}
+
+.success-number span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.success-number strong {
+  font-family: var(--display);
+  font-size: clamp(22px, 3vw, 30px);
+  letter-spacing: 0.02em;
+}
+
+.success-summary {
+  width: 100%;
+  text-align: left;
+}
+
+@media (max-width: 980px) {
+  .catalog-filters {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .tour-detail__hero,
+  .tour-detail__grid,
+  .booking-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .booking-summary {
+    position: static;
+  }
+
+  .tour-detail__media {
+    min-height: 280px;
+  }
+}
+
+@media (max-width: 640px) {
+  .public-header {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .public-nav {
+    width: 100%;
+    justify-content: space-between;
+    font-size: 13px;
+  }
+
+  .catalog-filters,
+  .tour-facts,
+  .payment-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .booking-actions .btn,
+  .tour-detail__actions .btn {
+    flex: 1;
+  }
+}
+
+/* ---------- Пошаговая анкета туристов ---------- */
+.booking-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.booking-progress__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 11px 5px 5px;
+  background: #fff;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: default;
+}
+
+.booking-progress__step[data-state="done"] {
+  border-color: var(--teal);
+  color: var(--teal);
+  cursor: pointer;
+}
+
+.booking-progress__step[data-state="current"] {
+  border-color: var(--teal);
+  color: var(--ink);
+  box-shadow: 0 0 0 3px rgba(29, 107, 86, 0.12);
+}
+
+.booking-progress__dot {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.booking-progress__step[data-state="current"] .booking-progress__dot,
+.booking-progress__step[data-state="done"] .booking-progress__dot {
+  background: var(--teal);
+  color: #fff;
+}
+
+.booking-tourist-form {
+  min-height: 470px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.booking-tourist-form__title {
+  margin: 0 0 14px;
+  font-size: 18px;
+}
+
+.booking-tourist-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+  align-items: start;
+}
+
+.booking-tourist-grid .pub-field {
+  position: relative;
+  margin: 0;
+  padding-bottom: 22px;
+}
+
+.booking-tourist-grid .pub-field--wide {
+  grid-column: 1 / -1;
+}
+
+.booking-tourist-grid .pub-error {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  min-height: 16px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.booking-tourist-grid .pub-hint {
+  display: block;
+  margin-top: 2px;
+}
+
+.booking-tourist-form .pub-input,
+.booking-tourist-form .pub-select {
+  width: 100%;
+  min-width: 0;
+}
+
+.booking-note {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f3f7f4;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.booking-summary-cards {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 4px;
+}
+
+.booking-summary-card {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.booking-summary-card__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.booking-summary-card__head strong {
+  font-size: 15px;
+}
+
+.booking-summary-card dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 14px;
+  font-size: 13px;
+}
+
+.booking-summary-card dt {
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.booking-summary-card dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.booking-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.booking-nav__group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.booking-global-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fdecea;
+  border: 1px solid #f2c2bd;
+  color: var(--danger);
+  font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .booking-tourist-grid,
+  .booking-summary-card dl {
+    grid-template-columns: 1fr;
+  }
+
+  .booking-tourist-form {
+    min-height: 560px;
+    padding: 14px;
+  }
+
+  .booking-progress {
+    gap: 6px;
+  }
+
+  .booking-progress__step {
+    padding: 4px 8px 4px 4px;
+  }
+}
+
+/* Группы тура и выбор своих дат */
+.tour-groups {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+.tour-group-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  background: var(--card);
+}
+.tour-group-card h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+.tour-group-card p {
+  margin: 2px 0;
+}
+.custom-dates-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: end;
+  margin-top: 14px;
+}
+@media (max-width: 760px) {
+  .tour-group-card { flex-direction: column; align-items: stretch; }
+  .custom-dates-form { grid-template-columns: 1fr; }
+}
+
+.program-rows { display: grid; gap: 12px; }
+.program-row { border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+.program-row__meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.program-editor h3 { margin: 0 0 10px; font-size: 16px; }

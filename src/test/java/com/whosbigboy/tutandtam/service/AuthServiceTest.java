@@ -42,6 +42,8 @@ class AuthServiceTest {
     private PasswordEncoder passwordEncoder;
     @Mock
     private TourRepository tourRepository;
+    @Mock
+    private ContractAttemptLimiter attemptLimiter;
 
     @InjectMocks
     private AuthService authService;
@@ -50,7 +52,7 @@ class AuthServiceTest {
     void checkContract_returnsAtMostEightMembers() {
         Contract contract = new Contract();
         contract.setId("c-1");
-        contract.setNumHash("CN-100");
+        contract.setNumber("CN-100");
 
         List<MemberList> members = IntStream.rangeClosed(1, 10)
                 .mapToObj(i -> {
@@ -69,7 +71,7 @@ class AuthServiceTest {
                     return tourist;
                 }).toList();
 
-        when(contractRepository.findByNumHash("CN-100")).thenReturn(Optional.of(contract));
+        when(contractRepository.findByNumber("CN-100")).thenReturn(Optional.of(contract));
         when(memberListRepository.findByContractId("c-1")).thenReturn(members);
         when(touristRepository.findByIdIn(anyCollection())).thenReturn(tourists);
 
@@ -77,5 +79,64 @@ class AuthServiceTest {
 
         assertThat(response.found()).isTrue();
         assertThat(response.members()).hasSize(8);
+    }
+
+    @Test
+    void checkContract_matchesTouristByTelegramUsername() {
+        Contract contract = new Contract();
+        contract.setId("c-1");
+        contract.setNumber("CN-100");
+
+        MemberList m1 = new MemberList();
+        m1.setId("m-1");
+        m1.setContractId("c-1");
+        m1.setTouristId("t-1");
+        MemberList m2 = new MemberList();
+        m2.setId("m-2");
+        m2.setContractId("c-1");
+        m2.setTouristId("t-2");
+
+        Tourist t1 = new Tourist();
+        t1.setId("t-1");
+        t1.setFio("Первый Турист");
+        t1.setTgUsername("first_user");
+        Tourist t2 = new Tourist();
+        t2.setId("t-2");
+        t2.setFio("Второй Турист");
+        t2.setTgUsername("second_user");
+
+        when(contractRepository.findByNumber("CN-100")).thenReturn(Optional.of(contract));
+        when(memberListRepository.findByContractId("c-1")).thenReturn(List.of(m1, m2));
+        when(touristRepository.findByIdIn(anyCollection())).thenReturn(List.of(t1, t2));
+
+        AuthDtos.ContractAuthResponse response = authService.checkContract("CN-100", 42L, "@Second_User");
+
+        assertThat(response.found()).isTrue();
+        assertThat(response.members()).hasSize(2);
+        assertThat(response.matchedTouristId()).isEqualTo("t-2");
+        assertThat(response.matchedFio()).isEqualTo("Второй Турист");
+    }
+
+    @Test
+    void checkContract_matchesSoleMemberWithoutUsername() {
+        Contract contract = new Contract();
+        contract.setId("c-1");
+        contract.setNumber("CN-100");
+        MemberList m1 = new MemberList();
+        m1.setId("m-1");
+        m1.setContractId("c-1");
+        m1.setTouristId("t-1");
+        Tourist t1 = new Tourist();
+        t1.setId("t-1");
+        t1.setFio("Единственный Турист");
+
+        when(contractRepository.findByNumber("CN-100")).thenReturn(Optional.of(contract));
+        when(memberListRepository.findByContractId("c-1")).thenReturn(List.of(m1));
+        when(touristRepository.findByIdIn(anyCollection())).thenReturn(List.of(t1));
+
+        AuthDtos.ContractAuthResponse response = authService.checkContract("CN-100", 42L, "unmatched_user");
+
+        assertThat(response.matchedTouristId()).isEqualTo("t-1");
+        assertThat(response.matchedFio()).isEqualTo("Единственный Турист");
     }
 }

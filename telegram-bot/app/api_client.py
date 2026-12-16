@@ -59,11 +59,31 @@ class BackendClient:
     # ---------- авторизация ----------
 
     async def public_tours(self) -> list[dict[str, Any]]:
-        return await self._request("GET", "/api/auth/tours") or []
+        # Полная публичная карточка: описание, даты, часовой пояс, фото и программа.
+        return await self._request("GET", "/api/public/tours") or []
 
-    async def contract_check(self, contract_number: str) -> dict[str, Any]:
+    async def contract_check(
+        self, contract_number: str, tg_id: Optional[int] = None, username: Optional[str] = None
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {"contractNumber": contract_number}
+        if tg_id is not None:
+            payload["tgId"] = tg_id
+        if username is not None:
+            payload["username"] = username
+        return await self._request("POST", "/api/auth/tourist/contract-check", json=payload)
+
+    async def telegram_start(self, tg_id: int, username: Optional[str]) -> dict[str, Any]:
         return await self._request(
-            "POST", "/api/auth/tourist/contract-check", json={"contractNumber": contract_number}
+            "POST", "/api/auth/tourist/telegram/start", json={"tgId": tg_id, "username": username}
+        )
+
+    async def telegram_delivered(self, tg_id: int, notification_ids: list[str]) -> None:
+        if not notification_ids:
+            return
+        await self._request(
+            "POST",
+            "/api/auth/tourist/telegram/delivered",
+            json={"tgId": tg_id, "notificationIds": notification_ids},
         )
 
     async def tourist_login(self, contract_number: str, tourist_id: str) -> dict[str, Any]:
@@ -76,10 +96,17 @@ class BackendClient:
     async def guide_login(self, email: str, password: str) -> dict[str, Any]:
         return await self._request("POST", "/api/auth/guide/login", json={"email": email, "password": password})
 
+    async def logout(self, token: str) -> None:
+        await self._request("POST", "/api/auth/logout", token=token)
+
+    async def register_manager(self, fio: str, email: str) -> dict[str, Any]:
+        """Публичная регистрация менеджера; сервер возвращает пароль один раз."""
+        return await self._request("POST", "/api/managers/register", json={"fio": fio, "email": email})
+
     # ---------- общее ----------
 
-    async def link_social(self, token: str, chat_id: int) -> None:
-        await self._request("POST", "/api/tourists/me/social-id", token=token, json={"socialId": str(chat_id)})
+    async def link_telegram(self, token: str, chat_id: int) -> None:
+        await self._request("POST", "/api/tourists/me/telegram", token=token, json={"tgId": chat_id})
 
     async def link_social_guide(self, token: str, chat_id: int) -> None:
         await self._request("POST", "/api/guides/me/social-id", token=token, json={"socialId": str(chat_id)})

@@ -18,12 +18,15 @@ spring:
     locations: classpath:db/migration
 
 logging:
+  file:
+    name: ${LOG_FILE:logs/backend.log}
   level:
     root: INFO
     com.whosbigboy.tutandtam: INFO
     org.springframework.web: INFO
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss} %-5level [%thread] %logger{36} - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss} %-5level [%thread] %logger{36} - %msg%n"
 
 server:
   error:
@@ -59,5 +62,14 @@ app:
   feedback:
     interval-ms: ${FEEDBACK_INTERVAL_MS:600000}
     initial-delay-ms: ${FEEDBACK_INITIAL_DELAY_MS:45000}
+  ai:
+    # Секрет читается только из ANTHROPIC_API_KEY / OPENROUTER_API_KEY, здесь его нет.
+    provider: ${AI_PROVIDER:anthropic}
+    model: ${ANTHROPIC_MODEL:claude-sonnet-4-5}
+    url: ${ANTHROPIC_URL:https://api.anthropic.com/v1/messages}
+    timeout: ${ANTHROPIC_TIMEOUT:PT20S}
+    max-tokens: ${ANTHROPIC_MAX_TOKENS:800}
+    openrouter-url: ${OPENROUTER_URL:https://openrouter.ai/api/v1/chat/completions}
+    openrouter-model: ${OPENROUTER_MODEL:openrouter/free}
   seed:
     enabled: ${SEED_DEMO_DATA:true}

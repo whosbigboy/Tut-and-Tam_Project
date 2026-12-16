@@ -38,26 +38,17 @@ export function DashboardPage() {
       </section>
 
       <div className="stats">
-        <Stat label="Активные туры" value={data ? String(data.activeTours) : "—"} hint="в продаже" />
-        <Stat label="Группы на маршруте" value={data ? String(data.currentGroups) : "—"} hint="сейчас в поездке" />
-        <Stat label="Туристы в базе" value={data ? String(data.tourists) : "—"} hint="всего контактов" />
-        <Stat
-          label="Средняя оценка"
-          value={data ? data.averageRating.toFixed(2) : "—"}
-          hint="по отзывам после туров"
-        />
-        <Stat
-          label="Открытые обращения"
-          value={data ? String(data.openSupportTickets) : "—"}
-          hint="из бота поддержки"
-        />
+        <Stat label="Активные туры" value={data ? String(data.activeTours) : "—"} />
+        <Stat label="Группы на маршруте" value={data ? String(data.currentGroups) : "—"} />
+        <Stat label="Туристы в базе" value={data ? String(data.tourists) : "—"} />
+        <Stat label="Средняя оценка" value={data ? data.averageRating.toFixed(2) : "—"} />
+        <Stat label="Открытые обращения" value={data ? String(data.openSupportTickets) : "—"} />
       </div>
 
       <div className="grid-2">
         <div>
           <Card
             title="Группы на маршруте"
-            subtitle="Активные туры, по которым уже сформированы группы"
             actions={
               <Link className="btn btn--subtle btn--sm" to="/groups">
                 Все группы
@@ -90,7 +81,7 @@ export function DashboardPage() {
             </PageState>
           </Card>
 
-          <Card title="Ближайшие мероприятия" subtitle="Программа туров на ближайшие дни">
+          <Card title="Ближайшие мероприятия">
             <PageState
               loading={query.isLoading}
               empty={!data || data.upcomingEvents.length === 0}
@@ -127,7 +118,6 @@ export function DashboardPage() {
         <div>
           <Card
             title="Обращения в поддержку"
-            subtitle="Сообщения туристов из Telegram-бота"
             actions={
               <Link className="btn btn--subtle btn--sm" to="/support">
                 Все
@@ -157,7 +147,7 @@ export function DashboardPage() {
             </PageState>
           </Card>
 
-          <Card title="Скоро выезд" subtitle="Туры, до старта которых осталось меньше двух недель">
+          <Card title="Скоро выезд">
             <UpcomingTours />
           </Card>
         </div>
@@ -201,12 +191,11 @@ function UpcomingTours() {
   );
 }
 
-function Stat({ label, value, hint }: { label: string; value: string; hint: string }) {
+function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="stat">
       <p className="stat__label">{label}</p>
       <p className="stat__value">{value}</p>
-      <p className="stat__hint">{hint}</p>
     </div>
   );
 }

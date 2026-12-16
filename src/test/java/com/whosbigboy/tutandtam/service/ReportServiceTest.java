@@ -10,6 +10,7 @@ import com.whosbigboy.tutandtam.repository.TourRepository;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -77,7 +78,38 @@ class ReportServiceTest {
             assertThat(header.getCell(0).getStringCellValue()).isEqualTo("Мероприятие");
             assertThat(header.getCell(2).getStringCellValue()).isEqualTo("Статус");
             assertThat(sheet.getRow(4).getCell(0).getStringCellValue()).isEqualTo("Треккинг");
-            assertThat(sheet.getRow(4).getCell(2).getStringCellValue()).isEqualTo("Пройдено");
+            assertThat(sheet.getRow(4).getCell(2).getStringCellValue()).isEqualTo("Выполнено");
+        }
+    }
+
+    @Test
+    void tourReportCanBeDocx() throws Exception {
+        Tour tour = new Tour();
+        tour.setId("tour-1");
+        tour.setName("Алтай");
+        tour.setStartDate(Instant.parse("2026-05-01T00:00:00Z"));
+        tour.setFinishDate(Instant.parse("2026-05-05T00:00:00Z"));
+        TourJournal journal = new TourJournal();
+        journal.setTourId("tour-1");
+        journal.setEventId("event-1");
+        journal.setStartDate(Instant.parse("2026-05-02T08:00:00Z"));
+        EventEntity event = new EventEntity();
+        event.setId("event-1");
+        event.setName("Треккинг");
+
+        when(tourRepository.findById("tour-1")).thenReturn(Optional.of(tour));
+        when(journalRepository.findByTourIdOrderByStartDateAsc("tour-1")).thenReturn(List.of(journal));
+        when(eventRepository.findById("event-1")).thenReturn(Optional.of(event));
+
+        byte[] bytes = reportService.tourReport("tour-1", "docx", false);
+        assertThat(bytes).startsWith((byte) 'P', (byte) 'K');
+        try (XWPFDocument document = new XWPFDocument(new ByteArrayInputStream(bytes))) {
+            String text = document.getParagraphs().stream()
+                    .map(paragraph -> paragraph.getText())
+                    .reduce("", (left, right) -> left + "\n" + right);
+            assertThat(text).contains("Отчёт по туру", "Алтай");
+            assertThat(document.getTables()).hasSize(1);
+            assertThat(document.getTables().get(0).getRow(0).getCell(0).getText()).isEqualTo("Мероприятие");
         }
     }
 

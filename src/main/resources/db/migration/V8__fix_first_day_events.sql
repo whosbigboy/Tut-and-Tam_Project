@@ -1,0 +1,30 @@
+-- V8: перенос первых мероприятий туров на 2 часа после старта (12:00Z).
+-- V7 задавал день 0 по локальному времени 15:00, что для восточных поясов оказывалось раньше старта 10:00Z.
+update events set datetime = '2026-12-16T12:00:00Z' where uuid = '00000000-0000-0000-0000-000000000201';
+update tour_journal set start_date = '2026-12-16T12:00:00Z', finish_date = '2026-12-16T13:30:00Z' where uuid = '00000000-0000-0000-0000-000000000601';
+update events set datetime = '2026-12-16T12:00:00Z' where uuid = '00000000-0000-0000-0000-000000000209';
+update tour_journal set start_date = '2026-12-16T12:00:00Z', finish_date = '2026-12-16T12:45:00Z' where uuid = '00000000-0000-0000-0000-000000000609';
+update events set datetime = '2026-12-16T12:00:00Z' where uuid = 'ece7e773-38cb-58bc-80df-01981c65fcb6';
+update tour_journal set start_date = '2026-12-16T12:00:00Z', finish_date = '2026-12-16T15:00:00Z' where uuid = '4ecfb1bd-0187-5905-a864-4e196a148b1b';
+update events set datetime = '2026-12-16T12:00:00Z' where uuid = 'a31c9693-2c3b-566f-b611-e313d3dccc76';
+update tour_journal set start_date = '2026-12-16T12:00:00Z', finish_date = '2026-12-16T16:00:00Z' where uuid = '0f59f9bb-5519-55db-bf26-e3579b7b7d31';
+update events set datetime = '2026-12-16T12:00:00Z' where uuid = 'fbe08bff-6a17-5e7f-b4a4-7560f4d9d01f';
+update tour_journal set start_date = '2026-12-16T12:00:00Z', finish_date = '2026-12-16T14:00:00Z' where uuid = '72ee5582-7dd7-5078-9811-4b65c502f175';
+update events set datetime = '2026-12-16T12:00:00Z' where uuid = '452a444d-4bcd-5c9c-9858-84dda2822ff4';
+update tour_journal set start_date = '2026-12-16T12:00:00Z', finish_date = '2026-12-16T15:00:00Z' where uuid = '89f6889f-47d9-563d-a911-7b84418156b5';
+update events set datetime = '2026-12-16T12:00:00Z' where uuid = '194cebbc-4215-599a-ab52-85e6a34cda7a';
+update tour_journal set start_date = '2026-12-16T12:00:00Z', finish_date = '2026-12-16T16:00:00Z' where uuid = '95c11cef-81e3-5a7f-beef-6250b9f556e1';
+update events set datetime = '2026-12-16T12:00:00Z' where uuid = '5ea259d0-ddce-534a-becc-a79c2e9d4e98';
+update tour_journal set start_date = '2026-12-16T12:00:00Z', finish_date = '2026-12-16T15:00:00Z' where uuid = '578962ce-2ae5-55b4-86a3-122c35251d91';
+update events set datetime = '2026-12-16T12:00:00Z' where uuid = 'cc954f6f-d16d-5fce-9c41-5d4a4c42ade8';
+update tour_journal set start_date = '2026-12-16T12:00:00Z', finish_date = '2026-12-16T15:00:00Z' where uuid = '96e54473-44d9-5aac-a803-3255e1007eed';
+update events set datetime = '2026-12-16T12:00:00Z' where uuid = 'e8f78235-b1c4-5e1c-9c95-7a025f20862a';
+update tour_journal set start_date = '2026-12-16T12:00:00Z', finish_date = '2026-12-16T15:00:00Z' where uuid = '863b3d5d-d54d-547b-93f8-0d06dc106874';
+update events set datetime = '2026-12-16T12:00:00Z' where uuid = 'ca630198-417f-5bfb-a9eb-8cb97f499e7a';
+update tour_journal set start_date = '2026-12-16T12:00:00Z', finish_date = '2026-12-16T16:00:00Z' where uuid = 'c0f996f4-cd04-565a-a455-eb59e39a216b';
+update events set datetime = '2026-12-16T12:00:00Z' where uuid = '70c5af25-981c-5df5-8d5b-4e5665d7a0dd';
+update tour_journal set start_date = '2026-12-16T12:00:00Z', finish_date = '2026-12-16T15:00:00Z' where uuid = '916313c8-430e-5ffa-8e02-383631bf790b';
+update events set datetime = '2026-12-16T12:00:00Z' where uuid = 'af5bec95-4f02-505e-b4c5-8b6117871664';
+update tour_journal set start_date = '2026-12-16T12:00:00Z', finish_date = '2026-12-16T15:00:00Z' where uuid = '9f19b70a-76d0-5672-9f2e-5738a64f30e8';
+update events set datetime = '2026-12-16T12:00:00Z' where uuid = '976fb180-ba68-58b7-985e-b7f3718e9fd9';
+update tour_journal set start_date = '2026-12-16T12:00:00Z', finish_date = '2026-12-16T15:00:00Z' where uuid = '87cdbf2c-a851-5f9e-bb9b-820431ff7cd1';

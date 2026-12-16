@@ -40,12 +40,19 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.CONFLICT, ex.getMessage(), request.getRequestURI(), null);
     }
 
+    @ExceptionHandler(RateLimitException.class)
+    public ResponseEntity<ErrorResponse> handleRateLimit(RateLimitException ex, HttpServletRequest request) {
+        log.warn("Rate limit: {}", ex.getMessage());
+        return build(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage(), request.getRequestURI(), null);
+    }
+
     @ExceptionHandler({BadRequestException.class, IllegalArgumentException.class,
             ConstraintViolationException.class, MethodArgumentTypeMismatchException.class,
             MissingServletRequestParameterException.class, HttpMessageNotReadableException.class})
     public ResponseEntity<ErrorResponse> handleBadRequest(Exception ex, HttpServletRequest request) {
         log.warn("Bad request: {}", ex.getMessage());
-        return build(HttpStatus.BAD_REQUEST, ex.getMessage(), request.getRequestURI(), null);
+        Map<String, String> fields = ex instanceof BadRequestException bad ? bad.getFieldErrors() : null;
+        return build(HttpStatus.BAD_REQUEST, ex.getMessage(), request.getRequestURI(), fields);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

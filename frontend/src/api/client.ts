@@ -1,21 +1,34 @@
 import type {
   BroadcastResult,
+  BookingContract,
   ContractCheck,
+  CreateContractPayload,
+  CreateManagerContractPayload,
   Dashboard,
   EventItem,
+  PublicDictionaries,
   EventPayload,
   Group,
   GroupInfo,
   GroupMember,
   GroupPayload,
+  GroupProgramEntry,
+  GroupProgramItem,
+  GroupProgramUpdatePayload,
   GuideContact,
   GuideOption,
   JournalEntry,
   JournalPayload,
   LoginResponse,
+  ManagerProfile,
   Page,
+  PublicGroup,
+  PublicGuide,
+  PublicTour,
   Session,
   SupportTicket,
+  TemplateProgramItem,
+  TemplateProgramPayload,
   Timeline,
   Tour,
   TourInfo,
@@ -154,6 +167,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ contractNumber, touristId }),
     }),
+  logout: () => request<void>("/api/auth/logout", { method: "POST" }),
   publicTours: () =>
     request<{ tourId: string; name: string; direction: string | null; price: number | null }[]>(
       "/api/auth/tours",
@@ -161,6 +175,14 @@ export const api = {
 
   // dashboard
   dashboard: () => request<Dashboard>("/api/manager/dashboard"),
+
+  // profile
+  profile: () => request<ManagerProfile>("/api/manager/profile"),
+  updateProfile: (fio: string) =>
+    request<ManagerProfile>("/api/manager/profile", {
+      method: "PATCH",
+      body: JSON.stringify({ fio }),
+    }),
 
   // tours
   tours: (params: { q?: string; active?: boolean | null; page?: number; size?: number; sort?: string }) =>
@@ -172,6 +194,20 @@ export const api = {
     request<Tour>(`/api/manager/tours/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
   deleteTour: (id: string) => request<void>(`/api/manager/tours/${id}`, { method: "DELETE" }),
   timeline: (tourId: string) => request<Timeline>(`/api/manager/tours/${tourId}/timeline`),
+  templateProgram: (tourId: string) =>
+    request<TemplateProgramItem[]>(`/api/manager/tours/${tourId}/program`),
+  createTemplateProgramItem: (tourId: string, payload: TemplateProgramPayload) =>
+    request<TemplateProgramItem>(`/api/manager/tours/${tourId}/program`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateTemplateProgramItem: (tourId: string, itemId: string, payload: TemplateProgramPayload) =>
+    request<TemplateProgramItem>(`/api/manager/tours/${tourId}/program/${itemId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  deleteTemplateProgramItem: (tourId: string, itemId: string) =>
+    request<void>(`/api/manager/tours/${tourId}/program/${itemId}`, { method: "DELETE" }),
 
   // tourists
   tourists: (params: { q?: string; page?: number; size?: number; sort?: string }) =>
@@ -183,13 +219,31 @@ export const api = {
   deleteTourist: (id: string) => request<void>(`/api/manager/tourists/${id}`, { method: "DELETE" }),
 
   // groups
-  groups: (params: { q?: string; tourId?: string; page?: number; size?: number; sort?: string }) =>
-    request<Page<Group>>(`/api/manager/groups${query(params)}`),
+  groups: (params: {
+    q?: string;
+    tourId?: string;
+    status?: string | null;
+    guideId?: string | null;
+    dateFrom?: string | null;
+    dateTo?: string | null;
+    seats?: string | null;
+    page?: number;
+    size?: number;
+    sort?: string;
+  }) => request<Page<Group>>(`/api/manager/groups${query(params)}`),
   createGroup: (payload: GroupPayload) =>
     request<Group>("/api/manager/groups", { method: "POST", body: JSON.stringify(payload) }),
   updateGroup: (id: string, payload: GroupPayload) =>
     request<Group>(`/api/manager/groups/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
   deleteGroup: (id: string) => request<void>(`/api/manager/groups/${id}`, { method: "DELETE" }),
+  group: (id: string) => request<Group>(`/api/manager/groups/${id}`),
+  groupProgram: (groupId: string) =>
+    request<GroupProgramItem[]>(`/api/manager/groups/${groupId}/program`),
+  updateGroupProgramItem: (groupId: string, itemId: string, payload: GroupProgramUpdatePayload) =>
+    request<GroupProgramItem>(`/api/manager/groups/${groupId}/program/${itemId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
   guides: () => request<GuideOption[]>("/api/manager/guides"),
 
   // members
@@ -204,8 +258,15 @@ export const api = {
     request<void>(`/api/manager/groups/${groupId}/members/${memberId}`, { method: "DELETE" }),
 
   // events
-  events: (params: { q?: string; page?: number; size?: number; sort?: string }) =>
-    request<Page<EventItem>>(`/api/manager/events${query(params)}`),
+  events: (params: {
+    q?: string;
+    type?: number;
+    durationFrom?: number;
+    durationTo?: number;
+    page?: number;
+    size?: number;
+    sort?: string;
+  }) => request<Page<EventItem>>(`/api/manager/events${query(params)}`),
   createEvent: (payload: EventPayload) =>
     request<EventItem>("/api/manager/events", { method: "POST", body: JSON.stringify(payload) }),
   updateEvent: (id: string, payload: EventPayload) =>
@@ -213,6 +274,15 @@ export const api = {
   deleteEvent: (id: string) => request<void>(`/api/manager/events/${id}`, { method: "DELETE" }),
 
   // journal
+  groupProgramJournal: (params: {
+    tourId?: string;
+    groupId?: string;
+    status?: number | null;
+    dateFrom?: string;
+    dateTo?: string;
+    page?: number;
+    size?: number;
+  }) => request<Page<GroupProgramEntry>>(`/api/manager/group-program${query(params)}`),
   journal: (params: { tourId?: string; status?: number | null; page?: number; size?: number; sort?: string }) =>
     request<Page<JournalEntry>>(`/api/manager/journal${query(params)}`),
   createJournal: (payload: JournalPayload) =>
@@ -222,18 +292,68 @@ export const api = {
   deleteJournal: (id: string) => request<void>(`/api/manager/journal/${id}`, { method: "DELETE" }),
 
   // reports
-  tourReport: (tourId: string) => download(`/api/manager/reports/tour/${tourId}`, "tour-report.xlsx"),
-  periodReport: (from: string, to: string, tourIds: string[]) =>
+  tourReport: (tourId: string, format = "xlsx", ai = false) =>
     download(
-      `/api/manager/reports/period${query({ from, to, tourIds: tourIds.join(",") })}`,
-      "period-report.xlsx",
+      `/api/manager/reports/tour/${tourId}${query({ format, ai })}`,
+      `tour-report.${format}`,
+    ),
+  periodReport: (from: string, to: string, tourIds: string[], format = "xlsx", ai = false) =>
+    download(
+      `/api/manager/reports/period${query({ from, to, tourIds: tourIds.join(","), format, ai })}`,
+      `period-report.${format}`,
     ),
 
   // support
-  supportTickets: (status: string | null, page = 0, size = 20) =>
-    request<Page<SupportTicket>>(`/api/manager/support-tickets${query({ status, page, size })}`),
+  supportTickets: (params: {
+    status?: string | null;
+    tourId?: string;
+    groupId?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    sort?: string;
+    page?: number;
+    size?: number;
+  }) => request<Page<SupportTicket>>(`/api/manager/support-tickets${query(params)}`),
   resolveTicket: (id: string) =>
     request<SupportTicket>(`/api/manager/support-tickets/${id}/resolve`, { method: "PATCH" }),
+
+  // contracts — публичный каталог и заявки
+  catalogTours: () => request<PublicTour[]>("/api/public/tours"),
+  catalogTour: (id: string) => request<PublicTour>(`/api/public/tours/${id}`),
+  catalogGroups: (id: string, limit = 3) =>
+    request<PublicGroup[]>(`/api/public/tours/${id}/groups${query({ limit })}`),
+  catalogGuides: (id: string, startDate: string) =>
+    request<PublicGuide[]>(`/api/public/tours/${id}/guides${query({ startDate })}`),
+  publicDictionaries: () => request<PublicDictionaries>("/api/public/dictionaries"),
+  createContract: (payload: CreateContractPayload) =>
+    request<BookingContract>("/api/public/contracts", { method: "POST", body: JSON.stringify(payload) }),
+  contract: (id: string) => request<BookingContract>(`/api/public/contracts/${id}`),
+  payContract: (id: string) =>
+    request<BookingContract>(`/api/public/contracts/${id}/pay`, { method: "POST" }),
+
+  // contracts — администрирование
+  managerContracts: (params: {
+    status?: string | null;
+    tourId?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    sort?: string;
+    page?: number;
+    size?: number;
+  }) => request<Page<BookingContract>>(`/api/manager/contracts${query(params)}`),
+  createManagerContract: (payload: CreateManagerContractPayload) =>
+    request<BookingContract>("/api/manager/contracts", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateContractStatus: (id: string, status: string) =>
+    request<BookingContract>(`/api/manager/contracts/${id}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    }),
+  resendContractNotification: (id: string) =>
+    request<void>(`/api/manager/contracts/${id}/notify`, { method: "POST" }),
+  deleteContract: (id: string) => request<void>(`/api/manager/contracts/${id}`, { method: "DELETE" }),
 
   // guide
   guideGroup: () => request<GroupInfo>("/api/guides/me/group"),

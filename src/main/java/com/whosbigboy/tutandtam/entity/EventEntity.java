@@ -26,6 +26,17 @@ public class EventEntity {
     @Column(name = "type")
     private Integer type;
 
+    @Column(name = "description", length = 500)
+    private String description;
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
+    }
+
     public String getId() {
         return id;
     }

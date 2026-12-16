@@ -1,9 +1,13 @@
 package com.whosbigboy.tutandtam.service;
 
 import com.whosbigboy.tutandtam.entity.EventEntity;
+import com.whosbigboy.tutandtam.entity.GroupEntity;
+import com.whosbigboy.tutandtam.entity.GroupProgramItem;
 import com.whosbigboy.tutandtam.entity.Tour;
 import com.whosbigboy.tutandtam.entity.TourJournal;
 import com.whosbigboy.tutandtam.repository.EventRepository;
+import com.whosbigboy.tutandtam.repository.GroupProgramItemRepository;
+import com.whosbigboy.tutandtam.repository.GroupRepository;
 import com.whosbigboy.tutandtam.repository.TourJournalRepository;
 import com.whosbigboy.tutandtam.repository.TourRepository;
 import org.slf4j.Logger;
@@ -32,17 +36,23 @@ public class ReminderScheduler {
     private final TourJournalRepository journalRepository;
     private final TourRepository tourRepository;
     private final EventRepository eventRepository;
+    private final GroupProgramItemRepository groupProgramRepository;
+    private final GroupRepository groupRepository;
     private final GroupSupport groupSupport;
     private final NotificationGateway gateway;
 
     public ReminderScheduler(TourJournalRepository journalRepository,
                              TourRepository tourRepository,
                              EventRepository eventRepository,
+                             GroupProgramItemRepository groupProgramRepository,
+                             GroupRepository groupRepository,
                              GroupSupport groupSupport,
                              NotificationGateway gateway) {
         this.journalRepository = journalRepository;
         this.tourRepository = tourRepository;
         this.eventRepository = eventRepository;
+        this.groupProgramRepository = groupProgramRepository;
+        this.groupRepository = groupRepository;
         this.groupSupport = groupSupport;
         this.gateway = gateway;
     }
@@ -66,13 +76,36 @@ public class ReminderScheduler {
             List<String> chatIds = groupSupport.chatIdsOfTour(tour.getId());
             List<String> emails = groupSupport.emailsOfTour(tour.getId());
             String text = "Напоминание: через 30 минут начнётся мероприятие «" + event.getName() + "» ("
-                    + event.getDatetime().atZone(ZoneId.systemDefault()).format(TIME) + "). Тур: " + tour.getName();
+                    + item.getStartDate().atZone(TourTimezones.zone(tour)).format(TIME)
+                    + "). Тур: " + tour.getName();
             gateway.send(new NotificationGateway.Notification("REMINDER", text, chatIds, emails,
                     "Напоминание о мероприятии тура «" + tour.getName() + "»"));
             item.setReminderSent(true);
             journalRepository.save(item);
             log.info("Reminder for journal {} sent to {} chats and {} emails", item.getId(), chatIds.size(),
                     emails.size());
+        }
+        // Напоминания по программе конкретных групп (новые даты и мероприятия).
+        for (GroupProgramItem item : groupProgramRepository.findByStartDateBetweenAndReminderSentFalse(now, until)) {
+            GroupEntity group = groupRepository.findById(item.getGroupId()).orElse(null);
+            Tour tour = group == null || group.getTourId() == null ? null
+                    : tourRepository.findById(group.getTourId()).orElse(null);
+            if (group == null || tour == null) {
+                item.setReminderSent(true);
+                groupProgramRepository.save(item);
+                continue;
+            }
+            List<String> chatIds = groupSupport.chatIdsOf(group);
+            List<String> emails = groupSupport.emailsOf(group);
+            String text = "Напоминание: через 30 минут начнётся мероприятие «" + item.getEventName() + "» ("
+                    + item.getStartDate().atZone(TourTimezones.zone(tour)).format(TIME)
+                    + "). Группа: " + group.getName() + ". Тур: " + tour.getName();
+            gateway.send(new NotificationGateway.Notification("REMINDER", text, chatIds, emails,
+                    "Напоминание о мероприятии тура «" + tour.getName() + "»"));
+            item.setReminderSent(true);
+            groupProgramRepository.save(item);
+            log.info("Reminder for group program {} sent to {} chats and {} emails", item.getId(),
+                    chatIds.size(), emails.size());
         }
     }
 

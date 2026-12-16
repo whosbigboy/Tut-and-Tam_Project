@@ -11,8 +11,10 @@ import java.time.Instant;
 
 public interface EventRepository extends JpaRepository<EventEntity, String> {
 
-    @Query("select e from EventEntity e where (:q = '' or lower(e.name) like lower(concat('%', :q, '%'))) "
-            + "and (:from is null or e.datetime >= :from) and (:to is null or e.datetime <= :to)")
+    @Query("select e from EventEntity e where lower(e.name) like lower(concat('%', :q, '%')) "
+            + "and (:type = -1 or e.type = :type) "
+            + "and e.duration >= :durationFrom and e.duration <= :durationTo")
     Page<EventEntity> search(@Param("q") String q, @Param("from") Instant from, @Param("to") Instant to,
-                             Pageable pageable);
+                             @Param("type") Integer type, @Param("durationFrom") Integer durationFrom,
+                             @Param("durationTo") Integer durationTo, Pageable pageable);
 }

@@ -4,6 +4,8 @@ import com.whosbigboy.tutandtam.entity.EventEntity;
 import com.whosbigboy.tutandtam.entity.Tour;
 import com.whosbigboy.tutandtam.entity.TourJournal;
 import com.whosbigboy.tutandtam.repository.EventRepository;
+import com.whosbigboy.tutandtam.repository.GroupProgramItemRepository;
+import com.whosbigboy.tutandtam.repository.GroupRepository;
 import com.whosbigboy.tutandtam.repository.TourJournalRepository;
 import com.whosbigboy.tutandtam.repository.TourRepository;
 import org.junit.jupiter.api.Test;
@@ -33,6 +35,10 @@ class ReminderSchedulerTest {
     private TourRepository tourRepository;
     @Mock
     private EventRepository eventRepository;
+    @Mock
+    private GroupProgramItemRepository groupProgramRepository;
+    @Mock
+    private GroupRepository groupRepository;
     @Mock
     private GroupSupport groupSupport;
     @Mock
